@@ -123,6 +123,15 @@ class CullingDirectoryTreeWidget(QWidget):
         self.btn_refresh.clicked.connect(self.refresh)
         title_row.addWidget(self.btn_refresh)
 
+        self.btn_change_root = QPushButton()
+        self.btn_change_root.setObjectName("treeToolBtn")
+        self.btn_change_root.setIcon(get_folder_icon(get_icon_color("accent"), 13))
+        self.btn_change_root.setIconSize(QSize(13, 13))
+        self.btn_change_root.setFixedSize(24, 22)
+        self.btn_change_root.setToolTip("Einstiegspunkt — Neuen Hauptordner für die Navigation auswählen")
+        self.btn_change_root.clicked.connect(self._on_choose_root_clicked)
+        title_row.addWidget(self.btn_change_root)
+
         self.btn_expand_all = QPushButton()
         self.btn_expand_all.setObjectName("treeToolBtn")
         self.btn_expand_all.setIcon(get_plus_icon(get_icon_color("normal"), 13))
@@ -152,26 +161,6 @@ class CullingDirectoryTreeWidget(QWidget):
         title_row.addWidget(self.btn_collapse_panel)
 
         h_layout.addLayout(title_row)
-
-        # Path display & change button
-        path_box = QHBoxLayout()
-        path_box.setSpacing(4)
-
-        self.btn_change_root = QPushButton("Einstiegspunkt...")
-        self.btn_change_root.setObjectName("btnChangeRoot")
-        self.btn_change_root.setIcon(get_folder_icon(get_icon_color("accent"), 13))
-        self.btn_change_root.setIconSize(QSize(13, 13))
-        self.btn_change_root.setToolTip("Einstiegspunkt — Neuen Hauptordner für die Navigation auswählen")
-        self.btn_change_root.clicked.connect(self._on_choose_root_clicked)
-        path_box.addWidget(self.btn_change_root)
-
-        self.lbl_root_path = QLabel("")
-        self.lbl_root_path.setObjectName("treeRootPathLabel")
-        self.lbl_root_path.setWordWrap(True)
-        self.lbl_root_path.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.lbl_root_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        path_box.addWidget(self.lbl_root_path, stretch=1)
-        h_layout.addLayout(path_box)
 
         layout.addWidget(card_header)
 
@@ -263,13 +252,12 @@ class CullingDirectoryTreeWidget(QWidget):
             except Exception:
                 pass
 
-        # Update label with full path
+        # Update entry point tooltip with full path
         try:
             full_path_str = str(path.resolve())
         except Exception:
             full_path_str = str(path)
-        self.lbl_root_path.setText(full_path_str)
-        self.lbl_root_path.setToolTip(full_path_str)
+        self.btn_change_root.setToolTip(f"Einstiegspunkt ändern (aktuell: {full_path_str})")
 
         self.refresh()
         self.root_changed.emit(path)
@@ -282,33 +270,14 @@ class CullingDirectoryTreeWidget(QWidget):
     def header_icon_min_width(self) -> int:
         """Minimum width needed to display all header icon buttons without clipping."""
         buttons = [
-            self.btn_columns, self.btn_sort, self.btn_refresh,
+            self.btn_columns, self.btn_sort, self.btn_refresh, self.btn_change_root,
             self.btn_expand_all, self.btn_collapse_all, self.btn_collapse_panel,
         ]
         visible_w = sum(b.width() or 24 for b in buttons if b.isVisible())
-        return max(180, visible_w + 34)
-
-    def _update_responsive_header(self):
-        if not hasattr(self, "btn_change_root"):
-            return
-        compact = 0 < self.width() < 245
-        if compact and self.btn_change_root.text() != "":
-            self.btn_change_root.setObjectName("compactToolBtn")
-            self.btn_change_root.setText("")
-            self.btn_change_root.setFixedSize(28, 24)
-            self.btn_change_root.style().unpolish(self.btn_change_root)
-            self.btn_change_root.style().polish(self.btn_change_root)
-        elif not compact and self.btn_change_root.text() == "":
-            self.btn_change_root.setObjectName("btnChangeRoot")
-            self.btn_change_root.setText("Einstiegspunkt...")
-            self.btn_change_root.setMinimumSize(0, 0)
-            self.btn_change_root.setMaximumSize(16777215, 16777215)
-            self.btn_change_root.style().unpolish(self.btn_change_root)
-            self.btn_change_root.style().polish(self.btn_change_root)
+        return max(190, visible_w + 36)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._update_responsive_header()
         self._recalculate_column_widths()
 
     def _apply_column_visibility(self):

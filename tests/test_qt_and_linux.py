@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.4")
+        self.assertEqual(__version__, "0.34.5")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1775,6 +1775,55 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
             tt.close()
 
+    def test_transfer_shift_range_selection_and_all_thumbnails(self):
+        from unittest.mock import patch
+        from PIL import Image
+        from PySide6.QtTest import QTest
+        from gui_qt.views.transfer_tab import TransferTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for i in range(5):
+                Image.new("RGB", (64, 64), color=(i * 40, 100, 150)).save(
+                    Path(tmpdir) / f"img_{i:02d}.jpg", format="JPEG"
+                )
+
+            cfg = AppConfig(transfer_source_dir=tmpdir, transfer_target_dir=tmpdir)
+            tt = TransferTabView(cfg)
+            pane = tt.pane_source
+            pane.load_folder(Path(tmpdir))
+            QApplication.processEvents()
+
+            # 1. Check row 1 without Shift
+            pane.table_view.item(1, 0).setCheckState(Qt.CheckState.Checked)
+            self.assertEqual(len(pane._checked_paths), 1)
+
+            # 2. Check row 3 with Shift held -> rows 1, 2, 3 all checked
+            QApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+            with patch.object(QApplication, "keyboardModifiers", return_value=Qt.KeyboardModifier.ShiftModifier):
+                pane.table_view.item(3, 0).setCheckState(Qt.CheckState.Checked)
+            QApplication.restoreOverrideCursor()
+            self.assertEqual(len(pane._checked_paths), 3)
+            for r in (1, 2, 3):
+                self.assertEqual(pane.table_view.item(r, 0).checkState(), Qt.CheckState.Checked)
+                self.assertEqual(pane.list_grid.item(r).checkState(), Qt.CheckState.Checked)
+
+            # 3. Verify thumbnail requests are not capped at 150
+            from gui_qt.views.transfer_tab import TransferItem
+            pane.filtered_items = [
+                TransferItem(
+                    path=Path(tmpdir) / f"img_{i % 5:02d}.jpg" if False else Path(tmpdir) / f"virtual_{i:03d}.jpg",
+                    name=f"virtual_{i:03d}.jpg", extension=".jpg", size=100, mtime=0.0,
+                    is_raw=False, is_jpeg=True, is_video=False, has_xmp=False
+                )
+                for i in range(180)
+            ]
+            pane._thumb_cache.clear()
+            pane._pending_thumb_paths.clear()
+            with patch("gui_qt.views.transfer_tab.QThreadPool.globalInstance") as mock_pool:
+                pane._request_visible_thumbnails()
+                self.assertEqual(mock_pool.return_value.start.call_count, 180)
+            tt.close()
+
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget
 
@@ -2741,9 +2790,9 @@ class TestKeyNavigationAndImageSwitching(unittest.TestCase):
             cfg = AppConfig(culling_root_folder=str(root))
             tree = CullingDirectoryTreeWidget(cfg)
 
-            # Check header label shows the full resolved path
-            self.assertEqual(tree.lbl_root_path.text(), str(root.resolve()))
-            self.assertEqual(tree.lbl_root_path.toolTip(), str(root.resolve()))
+            # Entry point button is compact in top row; no separate path label row
+            self.assertFalse(hasattr(tree, "lbl_root_path"))
+            self.assertIn(str(root.resolve()), tree.btn_change_root.toolTip())
 
             # Check tree root item displays full resolved path
             root_item = tree.model.item(0, 0)
@@ -2755,9 +2804,9 @@ class TestKeyNavigationAndImageSwitching(unittest.TestCase):
             self.assertIsNotNone(child_item)
             self.assertEqual(child_item.text(), "Urlaub")
 
-            # Update entry point and verify full path is updated everywhere
+            # Update entry point and verify tooltip is updated
             tree.set_root_folder(sub)
-            self.assertEqual(tree.lbl_root_path.text(), str(sub.resolve()))
+            self.assertIn(str(sub.resolve()), tree.btn_change_root.toolTip())
             new_root_item = tree.model.item(0, 0)
             self.assertIsNotNone(new_root_item)
             self.assertEqual(new_root_item.text(), str(sub.resolve()))

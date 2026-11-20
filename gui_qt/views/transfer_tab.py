@@ -24,7 +24,7 @@ from typing import Counter as CounterType, Dict, List, Optional, Set, Tuple, Uni
 from PySide6.QtCore import QEvent, Qt, Signal, QSize, QThreadPool, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
+    QApplication, QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
     QProgressBar, QPushButton, QSizePolicy, QSplitter, QStackedWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
@@ -159,7 +159,9 @@ class TransferPaneWidget(QWidget):
         self.all_items: List[TransferItem] = []
         self.filtered_items: List[TransferItem] = []
         self._checked_paths: Set[str] = set()
+        self._last_checked_row: Optional[int] = None
         self._thumb_cache: Dict[str, QPixmap] = {}
+        self._pending_thumb_paths: Set[str] = set()
         self._last_tree_width: int = 190
         self._last_files_width: int = 420
         self._show_files: bool = True
@@ -700,6 +702,8 @@ class TransferPaneWidget(QWidget):
     def load_folder(self, folder: Path):
         """Scans the directory for media files and refreshes the views."""
         self.current_folder = Path(folder)
+        self._last_checked_row = None
+        self._pending_thumb_paths.clear()
         if self.is_source:
             self.config.transfer_source_last_folder = str(self.current_folder)
         else:
@@ -941,9 +945,10 @@ class TransferPaneWidget(QWidget):
             thumb_dim = 140
 
         thread_pool = QThreadPool.globalInstance()
-        for it in self.filtered_items[:150]:  # batch of visible / top items
+        for it in self.filtered_items:
             path_str = str(it.path)
-            if path_str not in self._thumb_cache:
+            if path_str not in self._thumb_cache and path_str not in self._pending_thumb_paths:
+                self._pending_thumb_paths.add(path_str)
                 task = ThumbnailTask(
                     path=it.path,
                     key_path=path_str,
@@ -954,6 +959,7 @@ class TransferPaneWidget(QWidget):
 
     def _on_thumbnail_ready(self, path_str: str, qimage: QImage):
         """Callback when background thumbnail loader finishes an item."""
+        self._pending_thumb_paths.discard(path_str)
         pixmap = QPixmap.fromImage(qimage)
         self._thumb_cache[path_str] = pixmap
 
@@ -963,15 +969,47 @@ class TransferPaneWidget(QWidget):
                 item.setIcon(QIcon(pixmap))
                 break
 
+    def _apply_check_with_shift_range(self, row: int, state: Qt.CheckState, source: str):
+        """Applies check state to a single item or a Shift-selected range across both table and grid."""
+        modifiers = QApplication.keyboardModifiers()
+        is_shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+        if is_shift and self._last_checked_row is not None and row >= 0:
+            start_r = min(self._last_checked_row, row)
+            end_r = max(self._last_checked_row, row)
+        else:
+            start_r = row
+            end_r = row
+
+        self.table_view.blockSignals(True)
+        self.list_grid.blockSignals(True)
+        try:
+            for r in range(start_r, end_r + 1):
+                t_item = self.table_view.item(r, 0)
+                g_item = self.list_grid.item(r)
+                path_str = (
+                    t_item.data(Qt.ItemDataRole.UserRole)
+                    if t_item is not None
+                    else (g_item.data(Qt.ItemDataRole.UserRole) if g_item is not None else None)
+                )
+                if path_str:
+                    if state == Qt.CheckState.Checked:
+                        self._checked_paths.add(path_str)
+                    else:
+                        self._checked_paths.discard(path_str)
+                if t_item is not None:
+                    t_item.setCheckState(state)
+                if g_item is not None:
+                    g_item.setCheckState(state)
+        finally:
+            self.table_view.blockSignals(False)
+            self.list_grid.blockSignals(False)
+
+        self._last_checked_row = row
+        self._update_selection_counter()
+
     def _on_table_item_changed(self, item: QTableWidgetItem):
         if item.column() == 0:
-            path_str = item.data(Qt.ItemDataRole.UserRole)
-            if item.checkState() == Qt.CheckState.Checked:
-                self._checked_paths.add(path_str)
-            else:
-                self._checked_paths.discard(path_str)
-            self._sync_check_to_grid(path_str, item.checkState())
-            self._update_selection_counter()
+            self._apply_check_with_shift_range(item.row(), item.checkState(), "table")
 
     def _update_responsive_toolbar(self):
         """Shows text on btn_rename when files_container is wide enough, else crisp icon-only."""
@@ -1044,13 +1082,8 @@ class TransferPaneWidget(QWidget):
         QTimer.singleShot(0, self.apply_min_width_policy)
 
     def _on_grid_item_changed(self, item: QListWidgetItem):
-        path_str = item.data(Qt.ItemDataRole.UserRole)
-        if item.checkState() == Qt.CheckState.Checked:
-            self._checked_paths.add(path_str)
-        else:
-            self._checked_paths.discard(path_str)
-        self._sync_check_to_table(path_str, item.checkState())
-        self._update_selection_counter()
+        row = self.list_grid.row(item)
+        self._apply_check_with_shift_range(row, item.checkState(), "grid")
 
     def _on_table_selection_changed(self):
         self.selection_changed.emit()

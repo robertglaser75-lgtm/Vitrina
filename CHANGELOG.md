@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.5] - 2026-11-20
+
+### Hinzugefügt / Behoben
+- **Shift-Bereichsauswahl, kompakter Einstiegspunkt-Button & vollständige Vorschaubilder (`transfer_tab.py`, `culling_tree.py`):**
+  - **Shift-Bereichsauswahl:** Beim Markieren/Abwählen einer zweiten Datei mit gedrückter `Shift`-Taste werden alle dazwischenliegenden Dateien in Listen- und Kachelansicht automatisch mitmarkiert bzw. abgewählt.
+  - **Einstiegspunkt in oberer Leiste:** `btn_change_root` sitzt nun als kompaktes Ordner-Icon neben *„Ordner neu laden“* in der oberen Kopfzeile des Verzeichnisbaums; die separate Pfad-Anzeigezeile (`lbl_root_path`) entfällt (aktueller Pfad wird weiterhin im Tooltip angezeigt).
+  - **Vorschau für alle Dateien:** Das 150-Dateien-Limit in `_request_visible_thumbnails()` wurde entfernt, sodass Vorschaubilder nun für alle Dateien im Ordner generiert werden (mit Duplikatschutz über `_pending_thumb_paths`).
+
 ## [0.34.4] - 2026-11-20
 
 ### Behoben
