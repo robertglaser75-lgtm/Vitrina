@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.4] - 2026-11-20
+
+### Behoben
+- **Klick auf Spaltenkopf „Alle auswählen“ aktiviert (`transfer_tab.py`):**
+  - `horizontalHeader().setSectionsClickable(True)` auf `QTableWidget` gesetzt, sodass Mausklicks auf Spaltenkopf `0` (`☐`/`☑`) sowie auf die Sortier-Spaltenköpfe zuverlässig `sectionClicked` auslösen.
+
 ## [0.34.3] - 2026-11-20
 
 ### Geändert

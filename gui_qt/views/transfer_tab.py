@@ -415,6 +415,7 @@ class TransferPaneWidget(QWidget):
         self.table_view.verticalHeader().setVisible(False)
         self.table_view.setShowGrid(False)
         h_table = self.table_view.horizontalHeader()
+        h_table.setSectionsClickable(True)
         h_table.setStretchLastSection(False)
         h_table.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         self.table_view.setColumnWidth(0, 36)

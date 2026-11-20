@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.3")
+        self.assertEqual(__version__, "0.34.4")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1751,16 +1751,26 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             QApplication.processEvents()
 
             self.assertFalse(pane.table_view.verticalHeader().isVisible())
+            self.assertTrue(pane.table_view.horizontalHeader().sectionsClickable())
             self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☐")
             self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
 
-            # Clicking header 0 selects all
-            pane._on_table_header_clicked(0)
+            # Real mouse click on header section 0 selects all
+            from PySide6.QtCore import QPoint
+            from PySide6.QtTest import QTest
+            tt.resize(1200, 700)
+            tt.show()
+            QApplication.processEvents()
+            hdr = pane.table_view.horizontalHeader()
+            pos0 = QPoint(hdr.sectionViewportPosition(0) + hdr.sectionSize(0) // 2, hdr.height() // 2)
+            QTest.mouseClick(hdr.viewport(), Qt.MouseButton.LeftButton, pos=pos0)
+            QApplication.processEvents()
             self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☑")
             self.assertIn("2 markiert von 2 Dateien", pane.lbl_bottom_status.text())
 
-            # Clicking header 0 again deselects all
-            pane._on_table_header_clicked(0)
+            # Clicking header section 0 again deselects all
+            QTest.mouseClick(hdr.viewport(), Qt.MouseButton.LeftButton, pos=pos0)
+            QApplication.processEvents()
             self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☐")
             self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
             tt.close()
