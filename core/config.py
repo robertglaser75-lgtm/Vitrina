@@ -167,6 +167,8 @@ class AppConfig:
     transfer_source_pane_splitter_sizes: List[int] = field(default_factory=lambda: [240, 400])
     transfer_target_pane_splitter_sizes: List[int] = field(default_factory=lambda: [240, 400])
     transfer_main_splitter_sizes: List[int] = field(default_factory=lambda: [600, 80, 600])
+    transfer_source_table_columns: List[Dict[str, Any]] = field(default_factory=list)
+    transfer_target_table_columns: List[Dict[str, Any]] = field(default_factory=list)
     # Verzeichnisbäume Sortierung
     tree_sort_descending: bool = False
     # Verzeichnisbaum Spalten-Optionen

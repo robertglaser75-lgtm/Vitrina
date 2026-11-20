@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.5")
+        self.assertEqual(__version__, "0.34.6")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1656,7 +1656,8 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertGreaterEqual(pane.tree_widget.minimumWidth(), pane.tree_widget.header_icon_min_width())
             self.assertGreaterEqual(pane.files_container.x(), pane.tree_widget.x() + pane.tree_widget.width())
             self.assertIn("Umbenennen", pane.btn_rename.toolTip())
-            self.assertIn("Einstiegspunkt", pane.tree_widget.btn_change_root.toolTip())
+            # Entry point button tooltip preserves text
+            self.assertIn("Einstiegspunkt", pane.btn_change_root.toolTip())
             self.assertGreaterEqual(pane.combo_type.width(), 50)
             self.assertGreaterEqual(pane.combo_sort.width(), 50)
 
@@ -1822,6 +1823,49 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             with patch("gui_qt.views.transfer_tab.QThreadPool.globalInstance") as mock_pool:
                 pane._request_visible_thumbnails()
                 self.assertEqual(mock_pool.return_value.start.call_count, 180)
+            tt.close()
+
+    def test_transfer_entry_point_button_and_columns_config(self):
+        from gui_qt.views.transfer_tab import TransferTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = AppConfig(transfer_source_dir=tmpdir, transfer_target_dir=tmpdir)
+            tt = TransferTabView(cfg)
+            pane = tt.pane_source
+
+            # 1. Einstiegspunkt button is in top folder_card between btn_refresh and btn_quick
+            f_layout = pane.btn_refresh.parentWidget().layout()
+            idx_refresh = f_layout.indexOf(pane.btn_refresh)
+            idx_root = f_layout.indexOf(pane.btn_change_root)
+            idx_quick = f_layout.indexOf(pane.btn_quick)
+            idx_more = f_layout.indexOf(pane.btn_more_menu)
+            self.assertEqual(idx_root, idx_refresh + 1)
+            self.assertEqual(idx_quick, idx_root + 1)
+            self.assertEqual(idx_more, idx_quick + 1)
+            self.assertFalse(pane.tree_widget.btn_change_root.isVisible())
+
+            # 2. Table column visibility & order configuration persists and restores
+            custom_cols = [
+                {"key": "status", "visible": True},
+                {"key": "name", "visible": True},
+                {"key": "type", "visible": False},
+                {"key": "size", "visible": True},
+                {"key": "mtime", "visible": True},
+            ]
+            pane._apply_table_columns_config(custom_cols)
+            pane._save_table_columns_config()
+
+            h = pane.table_view.horizontalHeader()
+            self.assertEqual(h.logicalIndex(0), 0)  # Checkbox column stays first
+            self.assertEqual(h.logicalIndex(1), 5)  # Status moved first among data cols
+            self.assertEqual(h.logicalIndex(2), 1)  # Dateiname second
+            self.assertTrue(pane.table_view.isColumnHidden(2))  # Typ hidden
+            self.assertEqual(cfg.transfer_source_table_columns[0]["key"], "status")
+
+            # Reset restores default order and visibility
+            pane._reset_table_columns()
+            self.assertEqual(h.logicalIndex(1), 1)
+            self.assertFalse(pane.table_view.isColumnHidden(2))
             tt.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

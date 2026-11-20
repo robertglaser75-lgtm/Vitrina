@@ -21,10 +21,11 @@ import os
 from pathlib import Path
 from typing import Counter as CounterType, Dict, List, Optional, Set, Tuple, Union
 
-from PySide6.QtCore import QEvent, Qt, Signal, QSize, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize, QThreadPool, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
+    QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+    QFrame, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
     QProgressBar, QPushButton, QSizePolicy, QSplitter, QStackedWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
@@ -72,6 +73,87 @@ class ResponsiveComboBox(QComboBox):
         s = super().minimumSizeHint()
         icon_w = self.iconSize().width() if not self.iconSize().isEmpty() else 12
         return QSize(max(50, icon_w + 38), s.height())
+
+
+class TransferColumnsDialog(QDialog):
+    """Dialog for configuring visible columns and their visual order in the Transfer table view."""
+
+    def __init__(self, columns_state: List[Dict[str, object]], default_columns: List[Tuple[int, str, str]], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Spalten & Reihenfolge anpassen")
+        self.resize(340, 320)
+        self._default_columns = default_columns
+
+        layout = QVBoxLayout(self)
+        lbl = QLabel("Spalten ein-/ausblenden und Reihenfolge per Buttons festlegen:")
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        layout.addWidget(lbl)
+
+        body = QHBoxLayout()
+        self.list_widget = QListWidget()
+        for entry in columns_state:
+            item = QListWidgetItem(str(entry["label"]))
+            item.setData(Qt.ItemDataRole.UserRole, entry["key"])
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if entry.get("visible", True) else Qt.CheckState.Unchecked)
+            self.list_widget.addItem(item)
+        if self.list_widget.count() > 0:
+            self.list_widget.setCurrentRow(0)
+        body.addWidget(self.list_widget, 1)
+
+        btn_col = QVBoxLayout()
+        self.btn_up = QPushButton("▲ Hoch")
+        self.btn_up.clicked.connect(lambda: self._move_current(-1))
+        btn_col.addWidget(self.btn_up)
+
+        self.btn_down = QPushButton("▼ Runter")
+        self.btn_down.clicked.connect(lambda: self._move_current(1))
+        btn_col.addWidget(self.btn_down)
+
+        btn_col.addStretch()
+
+        self.btn_reset = QPushButton("Standard")
+        self.btn_reset.clicked.connect(self._reset_defaults)
+        btn_col.addWidget(self.btn_reset)
+        body.addLayout(btn_col)
+        layout.addLayout(body, 1)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _move_current(self, delta: int):
+        row = self.list_widget.currentRow()
+        target = row + delta
+        if row < 0 or target < 0 or target >= self.list_widget.count():
+            return
+        item = self.list_widget.takeItem(row)
+        self.list_widget.insertItem(target, item)
+        self.list_widget.setCurrentRow(target)
+
+    def _reset_defaults(self):
+        self.list_widget.clear()
+        for _col_idx, key, label in self._default_columns:
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            self.list_widget.addItem(item)
+
+    def get_columns_state(self) -> List[Dict[str, object]]:
+        res = []
+        any_visible = False
+        for i in range(self.list_widget.count()):
+            it = self.list_widget.item(i)
+            vis = it.checkState() == Qt.CheckState.Checked
+            if vis:
+                any_visible = True
+            res.append({"key": str(it.data(Qt.ItemDataRole.UserRole)), "visible": vis})
+        if not any_visible and res:
+            res[0]["visible"] = True
+        return res
 
 
 @dataclass
@@ -149,6 +231,13 @@ class TransferPaneWidget(QWidget):
         "Mittel (140px)": 140,
         "Groß (200px)": 200,
     }
+    TABLE_COLUMNS: List[Tuple[int, str, str]] = [
+        (1, "name", "Dateiname"),
+        (2, "type", "Typ"),
+        (3, "size", "Größe"),
+        (4, "mtime", "Änderungsdatum"),
+        (5, "status", "Status / XMP"),
+    ]
 
     def __init__(self, title: str, is_source: bool, config: AppConfig, parent=None):
         super().__init__(parent)
@@ -215,6 +304,14 @@ class TransferPaneWidget(QWidget):
         self.btn_refresh.clicked.connect(self.refresh)
         f_card_layout.addWidget(self.btn_refresh)
 
+        self.btn_change_root = QPushButton()
+        self.btn_change_root.setIcon(get_folder_icon("#38bdf8", 13))
+        self.btn_change_root.setIconSize(QSize(13, 13))
+        self.btn_change_root.setFixedSize(26, 22)
+        self.btn_change_root.setToolTip("Einstiegspunkt wählen / ändern...")
+        self.btn_change_root.clicked.connect(lambda: self.tree_widget._on_choose_root_clicked())
+        f_card_layout.addWidget(self.btn_change_root)
+
         # Quick access menu button
         self.btn_quick = QPushButton()
         self.btn_quick.setIcon(get_quick_icon("#fbbf24", 13))
@@ -223,6 +320,15 @@ class TransferPaneWidget(QWidget):
         self.btn_quick.setFixedSize(26, 22)
         self.btn_quick.clicked.connect(self._show_quick_menu)
         f_card_layout.addWidget(self.btn_quick)
+
+        # Three-dots menu for table columns & order
+        self.btn_more_menu = QPushButton("⋮")
+        self.btn_more_menu.setObjectName("compactToolBtn")
+        self.btn_more_menu.setFixedSize(26, 22)
+        self.btn_more_menu.setStyleSheet("font-size: 14px; font-weight: bold;")
+        self.btn_more_menu.setToolTip("Spalten & Reihenfolge der Listenansicht konfigurieren")
+        self.btn_more_menu.clicked.connect(self._show_columns_config_menu)
+        f_card_layout.addWidget(self.btn_more_menu)
 
         main_layout.addWidget(folder_card)
 
@@ -253,11 +359,14 @@ class TransferPaneWidget(QWidget):
             title=tree_title,
             config_root_key=root_key,
             default_root=default_root,
-            show_collapse_btn=True
+            show_collapse_btn=True,
+            show_change_root_btn=False,
         )
         self.tree_widget.setMinimumWidth(120)
         self.tree_widget.folder_selected.connect(self.load_folder)
         self.tree_widget.root_changed.connect(self._on_tree_root_changed)
+        self.tree_widget.root_changed.connect(self._update_entry_point_tooltip)
+        self._update_entry_point_tooltip(self.tree_widget.root_path)
         self.tree_widget.collapse_panel_requested.connect(self._toggle_tree_visibility)
         self.pane_splitter.addWidget(self.tree_widget)
 
@@ -418,6 +527,7 @@ class TransferPaneWidget(QWidget):
         self.table_view.setShowGrid(False)
         h_table = self.table_view.horizontalHeader()
         h_table.setSectionsClickable(True)
+        h_table.setSectionsMovable(True)
         h_table.setStretchLastSection(False)
         h_table.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         self.table_view.setColumnWidth(0, 36)
@@ -429,6 +539,8 @@ class TransferPaneWidget(QWidget):
         self.table_view.setColumnWidth(4, 130)  # Änderungsdatum
         self.table_view.setColumnWidth(5, 110)  # Status / XMP
         h_table.sectionClicked.connect(self._on_table_header_clicked)
+        h_table.sectionMoved.connect(self._on_table_section_moved)
+        self._apply_table_columns_config()
         self.table_view.setAlternatingRowColors(True)
         self.table_view.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table_view.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
@@ -611,6 +723,135 @@ class TransferPaneWidget(QWidget):
         except Exception:
             pass
         self.apply_filter()
+
+    def _update_entry_point_tooltip(self, root_path: Optional[Path]):
+        if not hasattr(self, "btn_change_root"):
+            return
+        if root_path:
+            try:
+                p_str = str(Path(root_path).resolve())
+            except Exception:
+                p_str = str(root_path)
+            self.btn_change_root.setToolTip(f"Einstiegspunkt ändern (aktuell: {p_str})")
+        else:
+            self.btn_change_root.setToolTip("Einstiegspunkt wählen / ändern...")
+
+    def _get_table_columns_cfg_key(self) -> str:
+        return "transfer_source_table_columns" if self.is_source else "transfer_target_table_columns"
+
+    def _get_current_columns_state(self) -> List[Dict[str, object]]:
+        h = self.table_view.horizontalHeader()
+        col_by_idx = {idx: (key, lbl) for idx, key, lbl in self.TABLE_COLUMNS}
+        state: List[Dict[str, object]] = []
+        for vis_i in range(1, self.table_view.columnCount()):
+            log_i = h.logicalIndex(vis_i)
+            if log_i in col_by_idx:
+                key, lbl = col_by_idx[log_i]
+                state.append({
+                    "col": log_i,
+                    "key": key,
+                    "label": lbl,
+                    "visible": not self.table_view.isColumnHidden(log_i),
+                })
+        return state
+
+    def _apply_table_columns_config(self, state_list: Optional[List[Dict[str, object]]] = None):
+        raw = state_list if state_list is not None else getattr(self.config, self._get_table_columns_cfg_key(), [])
+        idx_by_key = {key: idx for idx, key, _lbl in self.TABLE_COLUMNS}
+        ordered_entries: List[Tuple[int, bool]] = []
+        seen = set()
+        if isinstance(raw, list):
+            for entry in raw:
+                if isinstance(entry, dict):
+                    k = entry.get("key")
+                    if k in idx_by_key and k not in seen:
+                        seen.add(k)
+                        ordered_entries.append((idx_by_key[k], bool(entry.get("visible", True))))
+        for col_idx, key, _lbl in self.TABLE_COLUMNS:
+            if key not in seen:
+                ordered_entries.append((col_idx, True))
+
+        if not any(vis for _idx, vis in ordered_entries) and ordered_entries:
+            ordered_entries[0] = (ordered_entries[0][0], True)
+
+        h = self.table_view.horizontalHeader()
+        h.blockSignals(True)
+        try:
+            # Ensure checkbox column 0 remains at visual index 0
+            v0 = h.visualIndex(0)
+            if v0 != 0:
+                h.moveSection(v0, 0)
+            for target_vis, (col_idx, visible) in enumerate(ordered_entries, start=1):
+                cur_vis = h.visualIndex(col_idx)
+                if cur_vis != target_vis:
+                    h.moveSection(cur_vis, target_vis)
+                self.table_view.setColumnHidden(col_idx, not visible)
+        finally:
+            h.blockSignals(False)
+
+    def _save_table_columns_config(self):
+        state = self._get_current_columns_state()
+        serialized = [{"key": entry["key"], "visible": bool(entry["visible"])} for entry in state]
+        setattr(self.config, self._get_table_columns_cfg_key(), serialized)
+        try:
+            self.config.save()
+        except Exception:
+            pass
+
+    def _on_table_section_moved(self, logical_index: int, old_visual: int, new_visual: int):
+        h = self.table_view.horizontalHeader()
+        # Keep checkbox column 0 anchored at visual index 0
+        if logical_index == 0 or new_visual == 0:
+            h.blockSignals(True)
+            try:
+                v0 = h.visualIndex(0)
+                if v0 != 0:
+                    h.moveSection(v0, 0)
+            finally:
+                h.blockSignals(False)
+        self._save_table_columns_config()
+
+    def _toggle_table_column_visibility(self, col_idx: int, visible: bool):
+        if not visible:
+            visible_count = sum(1 for c, _k, _l in self.TABLE_COLUMNS if not self.table_view.isColumnHidden(c))
+            if visible_count <= 1:
+                return
+        self.table_view.setColumnHidden(col_idx, not visible)
+        self._save_table_columns_config()
+
+    def _reset_table_columns(self):
+        default_state = [{"key": key, "visible": True} for _idx, key, _lbl in self.TABLE_COLUMNS]
+        self._apply_table_columns_config(default_state)
+        self._save_table_columns_config()
+
+    def _open_columns_dialog(self):
+        dlg = TransferColumnsDialog(self._get_current_columns_state(), self.TABLE_COLUMNS, parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            new_state = dlg.get_columns_state()
+            self._apply_table_columns_config(new_state)
+            self._save_table_columns_config()
+
+    def _show_columns_config_menu(self):
+        menu = QMenu(self)
+        act_title = menu.addAction("Sichtbare Spalten (Listenansicht)")
+        act_title.setEnabled(False)
+        menu.addSeparator()
+
+        for entry in self._get_current_columns_state():
+            col_idx = int(entry["col"])
+            act = menu.addAction(str(entry["label"]))
+            act.setCheckable(True)
+            act.setChecked(bool(entry["visible"]))
+            act.triggered.connect(lambda checked, c=col_idx: self._toggle_table_column_visibility(c, checked))
+
+        menu.addSeparator()
+        act_cfg = menu.addAction("Spalten & Reihenfolge anpassen...")
+        act_cfg.triggered.connect(self._open_columns_dialog)
+        act_reset = menu.addAction("Standard-Spalten wiederherstellen")
+        act_reset.triggered.connect(self._reset_table_columns)
+
+        pos = self.btn_more_menu.mapToGlobal(QPoint(0, self.btn_more_menu.height()))
+        menu.exec(pos)
 
     def _on_table_header_clicked(self, column: int):
         """Toggles select-all on column 0 or sorts by clicking columns 1..5."""

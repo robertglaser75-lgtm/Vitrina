@@ -58,7 +58,8 @@ class CullingDirectoryTreeWidget(QWidget):
         title: str = "VERZEICHNISSE",
         config_root_key: Optional[str] = "culling_root_folder",
         default_root: Optional[Path] = None,
-        show_collapse_btn: bool = True
+        show_collapse_btn: bool = True,
+        show_change_root_btn: bool = True,
     ):
         super().__init__(parent)
         self.config = config
@@ -66,6 +67,7 @@ class CullingDirectoryTreeWidget(QWidget):
         self.config_root_key = config_root_key
         self.default_root = default_root
         self.show_collapse_btn = show_collapse_btn
+        self.show_change_root_btn = show_change_root_btn
         self.root_path: Optional[Path] = None
         self._sort_descending: bool = getattr(self.config, "tree_sort_descending", False)
         CullingDirectoryTreeWidget._instances.add(self)
@@ -129,6 +131,7 @@ class CullingDirectoryTreeWidget(QWidget):
         self.btn_change_root.setIconSize(QSize(13, 13))
         self.btn_change_root.setFixedSize(24, 22)
         self.btn_change_root.setToolTip("Einstiegspunkt — Neuen Hauptordner für die Navigation auswählen")
+        self.btn_change_root.setVisible(self.show_change_root_btn)
         self.btn_change_root.clicked.connect(self._on_choose_root_clicked)
         title_row.addWidget(self.btn_change_root)
 
