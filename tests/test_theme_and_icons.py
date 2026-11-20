@@ -157,6 +157,17 @@ class TestVectorIcons(unittest.TestCase):
 
         tab.close()
 
+    def test_unified_crisp_icon_stroke_widths(self):
+        """Verifies that _make_pen uses unified, crisp stroke widths proportional to icon size."""
+        from gui_qt.styles.icons import _make_pen, get_rename_icon
+
+        pen_13 = _make_pen("#ffffff", 13)
+        pen_16 = _make_pen("#ffffff", 16)
+        self.assertGreaterEqual(pen_13.widthF(), 1.0)
+        self.assertLessEqual(pen_13.widthF(), 1.2)
+        self.assertAlmostEqual(pen_16.widthF(), 1.35, places=2)
+        self.assertFalse(get_rename_icon().pixmap(16, 16).isNull())
+
 
 class TestThemeManager(unittest.TestCase):
     @classmethod

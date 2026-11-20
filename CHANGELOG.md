@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.7] - 2026-11-20
+
+### Geändert
+- **Einheitliche, schärfere Icon-Linienstärken (`icons.py`):**
+  - Alle programmatischen Vektor-Icons nutzen nun den gemeinsamen Helper `_make_pen(color, size)` (proportional zur Icon-Größe: `1.35` px bei `16` px bzw. `~1.1` px bei `13` px mit `RoundCap`/`RoundJoin`), statt teils zu dicker (`1.8`–`2.0` px) Linien. Dadurch wirken alle Icons deutlich schärfer und visuell einheitlich.
+
 ## [0.34.6] - 2026-11-20
 
 ### Hinzugefügt / Geändert

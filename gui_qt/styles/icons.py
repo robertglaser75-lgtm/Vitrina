@@ -93,13 +93,25 @@ def _make_icon(draw_fn: Callable[[QPainter, int], None], size: int) -> QIcon:
     return QIcon(_VectorIconEngine(draw_fn, size))
 
 
+def _make_pen(color: str, size: int, scale: float = 1.0) -> QPen:
+    """Returns a unified, crisp stroke QPen proportional to the icon's logical size."""
+    width = max(1.0, min(1.5, (size / 16.0) * 1.35 * scale))
+    return QPen(
+        QColor(color),
+        width,
+        Qt.PenStyle.SolidLine,
+        Qt.PenCapStyle.RoundCap,
+        Qt.PenJoinStyle.RoundJoin,
+    )
+
+
 
 def get_refresh_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     """Renders a clean circular reload/refresh icon."""
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # 270 degree arc
@@ -120,7 +132,7 @@ def get_plus_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         pad = size * 0.22
@@ -136,7 +148,7 @@ def get_minus_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         pad = size * 0.22
@@ -151,7 +163,7 @@ def get_collapse_panel_icon(color: Optional[str] = None, size: int = 16) -> QIco
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid_y = size / 2.0
@@ -174,7 +186,7 @@ def get_expand_panel_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid_y = size / 2.0
@@ -218,7 +230,7 @@ def get_filmstrip_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     def _draw(p: QPainter, size: int) -> None:
 
         # Strip frame
-        pen = QPen(QColor(c), 1.5)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.drawRoundedRect(QRectF(1.5, 2.5, size - 3.0, size - 5.0), 1.5, 1.5)
 
@@ -237,7 +249,7 @@ def get_filter_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         top_y = size * 0.22
@@ -308,7 +320,7 @@ def get_columns_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.drawRoundedRect(QRectF(1.5, 2.0, size - 3.0, size - 4.0), 1.5, 1.5)
 
@@ -324,7 +336,7 @@ def get_sort_icon(descending: bool = False, color: Optional[str] = None, size: i
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Vertical arrow shaft on left
@@ -353,7 +365,7 @@ def get_files_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         path = QPainterPath()
@@ -379,7 +391,7 @@ def get_list_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         for idx in range(3):
             y = size * (0.25 + idx * 0.25)
@@ -394,7 +406,7 @@ def get_grid_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.4)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.setBrush(QBrush(QColor(c)))
         pad = size * 0.16
@@ -434,7 +446,7 @@ def get_grid_large_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.4)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         pad = size * 0.14
@@ -461,7 +473,7 @@ def get_video_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.4)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         pad = size * 0.16
@@ -489,7 +501,7 @@ def get_check_all_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.drawRoundedRect(QRectF(2.0, 2.0, size - 4.0, size - 4.0), 2.0, 2.0)
         p.drawLine(QPointF(size * 0.28, size * 0.52), QPointF(size * 0.45, size * 0.70))
@@ -503,7 +515,7 @@ def get_uncheck_all_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("muted")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.drawRoundedRect(QRectF(2.0, 2.0, size - 4.0, size - 4.0), 2.0, 2.0)
 
@@ -515,7 +527,7 @@ def get_invert_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         p.drawRoundedRect(QRectF(2.0, 2.0, size - 4.0, size - 4.0), 2.0, 2.0)
 
@@ -552,7 +564,7 @@ def get_clear_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("muted")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
         pad = size * 0.26
         p.drawLine(QPointF(pad, pad), QPointF(size - pad, size - pad))
@@ -566,7 +578,7 @@ def get_arrow_right_icon(color: Optional[str] = None, size: int = 16, double: bo
     c = color or get_icon_color("contrast")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         offsets = [size * 0.26, size * 0.54] if double else [size * 0.40]
@@ -589,7 +601,7 @@ def get_move_icon(color: Optional[str] = None, size: int = 16, double: bool = Fa
     c = color or get_icon_color("contrast")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid_y = size * 0.5
@@ -607,7 +619,7 @@ def get_swap_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Top arrow right
@@ -630,7 +642,7 @@ def get_search_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Circle (magnifying glass lens)
@@ -653,9 +665,7 @@ def get_camera_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     """Renders a modern photo camera vector icon."""
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
-
-        stroke = max(1.5, size * 0.08)
-        pen = QPen(QColor(c), stroke, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Body
@@ -687,7 +697,7 @@ def get_import_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid = size / 2.0
@@ -716,7 +726,7 @@ def get_culling_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid_y = size / 2.0
@@ -744,7 +754,7 @@ def get_archive_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Disk body with beveled top-right corner
@@ -775,7 +785,7 @@ def get_tag_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Angled tag body
@@ -806,7 +816,7 @@ def get_rename_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
 
     def _draw(p: QPainter, size: int) -> None:
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Diagonal pencil body from top-right to bottom-left tip
@@ -839,7 +849,7 @@ def get_fullscreen_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         pad = size * 0.18
@@ -870,7 +880,7 @@ def get_fullscreen_exit_icon(color: Optional[str] = None, size: int = 16) -> QIc
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         center = size / 2.0
@@ -901,7 +911,7 @@ def get_zoom_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         radius = size * 0.28
@@ -926,7 +936,7 @@ def get_zoom_fit_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         radius = size * 0.28
@@ -939,7 +949,7 @@ def get_zoom_fit_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
         p.drawLine(QPointF(start_x, start_y), QPointF(size * 0.86, size * 0.86))
 
         # Inner fit frame
-        p.setPen(QPen(QColor(c), 1.3))
+        p.setPen(_make_pen(c, size, 0.85))
         p.drawRect(QRectF(cx - radius * 0.5, cy - radius * 0.5, radius, radius))
 
     return _make_icon(_draw, size)
@@ -950,7 +960,7 @@ def get_info_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid = size / 2.0
@@ -975,7 +985,7 @@ def get_trash_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("danger")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Top handle
@@ -1004,7 +1014,7 @@ def get_folder_open_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("accent")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         # Back folder body
@@ -1027,7 +1037,7 @@ def get_eject_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid = size / 2.0
@@ -1049,7 +1059,7 @@ def get_history_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid = size / 2.0
@@ -1067,7 +1077,7 @@ def get_help_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     c = color or get_icon_color("normal")
     def _draw(p: QPainter, size: int) -> None:
 
-        pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen = _make_pen(c, size)
         p.setPen(pen)
 
         mid = size / 2.0
@@ -1095,7 +1105,7 @@ def get_theme_icon(theme_mode: str = "dark", color: Optional[str] = None, size: 
 
         if theme_mode == "light":
             # Sun with rays
-            pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            pen = _make_pen(c, size)
             p.setPen(pen)
             r_inner = size * 0.22
             r_ray_in = size * 0.30
@@ -1110,7 +1120,7 @@ def get_theme_icon(theme_mode: str = "dark", color: Optional[str] = None, size: 
 
         elif theme_mode == "system":
             # Monitor display
-            pen = QPen(QColor(c), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+            pen = _make_pen(c, size)
             p.setPen(pen)
             # Screen
             p.drawRoundedRect(QRectF(size * 0.16, size * 0.18, size * 0.68, size * 0.50), 1.5, 1.5)
@@ -1159,7 +1169,7 @@ def get_star_icon(filled: bool = True, color: Optional[str] = None, size: int = 
             p.setPen(Qt.PenStyle.NoPen)
             p.fillPath(star, QBrush(QColor(c)))
         else:
-            p.setPen(QPen(QColor(c), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            p.setPen(_make_pen(c, size))
             p.drawPath(star)
 
     return _make_icon(_draw, size)
