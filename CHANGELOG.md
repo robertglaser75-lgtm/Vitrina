@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.3] - 2026-11-20
+
+### Geändert
+- **Listenansicht im Sichern-Tab verbessert (`transfer_tab.py`):**
+  - Spaltenkopf `Markiert` durch interaktiven *Alle auswählen / abwählen*-Kopf (`☐` / `☑`) ersetzt.
+  - Überflüssige Zeilennummern-Spalte (`verticalHeader`) ausgeblendet und Checkbox-Spalte auf `36` px verschlankt, sodass kein zweites Feld mehr neben dem Häkchen erscheint.
+  - Neue Statuszeile am unteren Rand der Dateiansicht (`X markiert von X Dateien (Größe)`) ergänzt.
+
 ## [0.34.2] - 2026-11-19
 
 ### Geändert

@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.2")
+        self.assertEqual(__version__, "0.34.3")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1733,6 +1733,37 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         for expected in ("Integrierter Bildbetrachter", "Sichern", "Strg+0", "Workflow-Status"):
             self.assertIn(expected, html)
         dlg.close()
+
+    def test_transfer_table_select_all_header_and_bottom_status(self):
+        from PIL import Image
+        from gui_qt.views.transfer_tab import TransferTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p1 = Path(tmpdir) / "a.jpg"
+            p2 = Path(tmpdir) / "b.jpg"
+            Image.new("RGB", (100, 100), color=(255, 0, 0)).save(p1, format="JPEG")
+            Image.new("RGB", (100, 100), color=(0, 255, 0)).save(p2, format="JPEG")
+
+            cfg = AppConfig(transfer_source_dir=tmpdir, transfer_target_dir=tmpdir)
+            tt = TransferTabView(cfg)
+            pane = tt.pane_source
+            pane.load_folder(Path(tmpdir))
+            QApplication.processEvents()
+
+            self.assertFalse(pane.table_view.verticalHeader().isVisible())
+            self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☐")
+            self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
+
+            # Clicking header 0 selects all
+            pane._on_table_header_clicked(0)
+            self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☑")
+            self.assertIn("2 markiert von 2 Dateien", pane.lbl_bottom_status.text())
+
+            # Clicking header 0 again deselects all
+            pane._on_table_header_clicked(0)
+            self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☐")
+            self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
+            tt.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

@@ -408,11 +408,16 @@ class TransferPaneWidget(QWidget):
         self.table_view = QTableWidget()
         self.table_view.setHorizontalHeader(PairedHeaderView(Qt.Orientation.Horizontal, self.table_view))
         self.table_view.setColumnCount(6)
-        self.table_view.setHorizontalHeaderLabels(["Markiert", "Dateiname", "Typ", "Größe", "Änderungsdatum", "Status / XMP"])
+        self.table_view.setHorizontalHeaderLabels(["☐", "Dateiname", "Typ", "Größe", "Änderungsdatum", "Status / XMP"])
+        hdr_chk = self.table_view.horizontalHeaderItem(0)
+        if hdr_chk:
+            hdr_chk.setToolTip("Alle sichtbaren Dateien auswählen / abwählen")
+        self.table_view.verticalHeader().setVisible(False)
+        self.table_view.setShowGrid(False)
         h_table = self.table_view.horizontalHeader()
         h_table.setStretchLastSection(False)
         h_table.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.table_view.setColumnWidth(0, 50)
+        self.table_view.setColumnWidth(0, 36)
         for col_i in range(1, 6):
             h_table.setSectionResizeMode(col_i, QHeaderView.ResizeMode.Interactive)
         self.table_view.setColumnWidth(1, 180)  # Dateiname
@@ -443,6 +448,12 @@ class TransferPaneWidget(QWidget):
         self.view_stack.addWidget(self.list_grid)
 
         content_layout.addWidget(self.view_stack, 1)
+
+        self.lbl_bottom_status = QLabel("0 markiert von 0 Dateien (0 B)")
+        self.lbl_bottom_status.setObjectName("transferPaneStatusLabel")
+        self.lbl_bottom_status.setStyleSheet("color: #94a3b8; font-size: 11px; padding: 2px 6px;")
+        content_layout.addWidget(self.lbl_bottom_status)
+
         self.pane_splitter.addWidget(self.files_container)
 
         # Restore show_files
@@ -599,7 +610,13 @@ class TransferPaneWidget(QWidget):
         self.apply_filter()
 
     def _on_table_header_clicked(self, column: int):
-        """Allows sorting both list and preview views by clicking table column headers."""
+        """Toggles select-all on column 0 or sorts by clicking columns 1..5."""
+        if column == 0:
+            if self.filtered_items and all(str(it.path) in self._checked_paths for it in self.filtered_items):
+                self.select_none()
+            else:
+                self.select_all()
+            return
         col_map = {1: "name", 2: "type", 3: "size", 4: "mtime", 5: "rating"}
         sort_key = col_map.get(column)
         if not sort_key:
@@ -1177,6 +1194,11 @@ class TransferPaneWidget(QWidget):
 
         self.lbl_sel_count.setText(f"{marked_cnt}/{total_cnt} ({format_size(marked_bytes)})")
         self.lbl_sel_count.setToolTip(f"{marked_cnt} von {total_cnt} markiert ({format_size(marked_bytes)})")
+        if hasattr(self, "lbl_bottom_status"):
+            self.lbl_bottom_status.setText(f"{marked_cnt} markiert von {total_cnt} Dateien ({format_size(marked_bytes)})")
+        hdr_chk = self.table_view.horizontalHeaderItem(0)
+        if hdr_chk:
+            hdr_chk.setText("☑" if (total_cnt > 0 and marked_cnt == total_cnt) else "☐")
         self.selection_changed.emit()
 
     def get_effective_selected_paths(self) -> List[Path]:
