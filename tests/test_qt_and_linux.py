@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.9")
+        self.assertEqual(__version__, "0.34.10")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1941,6 +1941,37 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertGreaterEqual(idx_5, 0)
             pane.combo_status.setCurrentIndex(idx_5)
             self.assertEqual([it.name for it in pane.filtered_items], ["d.jpg"])
+            tt.close()
+
+    def test_transfer_reconcile_scope_all_vs_filtered(self):
+        from gui_qt.views.transfer_tab import TransferItem, TransferTabView
+
+        with tempfile.TemporaryDirectory() as src_dir, tempfile.TemporaryDirectory() as dst_dir:
+            (Path(src_dir) / "keep_5.jpg").write_bytes(b"1")
+            (Path(src_dir) / "skip_1.jpg").write_bytes(b"2")
+
+            cfg = AppConfig(transfer_source_dir=src_dir, transfer_target_dir=dst_dir)
+            tt = TransferTabView(cfg)
+            tt.pane_source.current_folder = Path(src_dir)
+            tt.pane_dest.current_folder = Path(dst_dir)
+            tt.pane_source.all_items = [
+                TransferItem(Path(src_dir) / "keep_5.jpg", "keep_5.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=5),
+                TransferItem(Path(src_dir) / "skip_1.jpg", "skip_1.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=1),
+            ]
+            # Filter to 4★+ so only keep_5.jpg is in filtered_items
+            tt.pane_source.combo_status.setCurrentIndex(tt.pane_source.combo_status.findData("rating:4"))
+
+            # Scope = "all": both missing files marked
+            tt._set_reconcile_scope("all")
+            missing_all = tt.reconcile_missing_files("jpg")
+            self.assertEqual(len(missing_all), 2)
+
+            # Scope = "filtered": only keep_5.jpg marked
+            tt.act_reconcile_scope_filtered.trigger()
+            self.assertEqual(cfg.transfer_reconcile_scope, "filtered")
+            missing_filtered = tt.reconcile_missing_files("jpg")
+            self.assertEqual([p.name for p in missing_filtered], ["keep_5.jpg"])
+            self.assertIn("Filter", tt.lbl_reconcile_status.text())
             tt.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

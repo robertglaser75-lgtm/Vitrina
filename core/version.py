@@ -1,3 +1,3 @@
 """Vitrina application version."""
 
-__version__ = "0.34.9"
+__version__ = "0.34.10"

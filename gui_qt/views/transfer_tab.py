@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Counter as CounterType, Dict, List, Optional, Set, Tuple, Union
 
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize, QThreadPool, QTimer
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPixmap
+from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QFrame, QHBoxLayout, QHeaderView,
@@ -1579,6 +1579,27 @@ class TransferTabView(QWidget):
 
         reconcile_menu.addSeparator()
 
+        act_scope_hdr = reconcile_menu.addAction("Abgleich-Bereich")
+        act_scope_hdr.setEnabled(False)
+
+        scope_group = QActionGroup(reconcile_menu)
+        scope_group.setExclusive(True)
+        cur_scope = getattr(self.config, "transfer_reconcile_scope", "all")
+
+        self.act_reconcile_scope_all = reconcile_menu.addAction("Alle Dateien im Quellordner")
+        self.act_reconcile_scope_all.setCheckable(True)
+        self.act_reconcile_scope_all.setChecked(cur_scope != "filtered")
+        self.act_reconcile_scope_all.triggered.connect(lambda: self._set_reconcile_scope("all"))
+        scope_group.addAction(self.act_reconcile_scope_all)
+
+        self.act_reconcile_scope_filtered = reconcile_menu.addAction("Nur aktueller Filter")
+        self.act_reconcile_scope_filtered.setCheckable(True)
+        self.act_reconcile_scope_filtered.setChecked(cur_scope == "filtered")
+        self.act_reconcile_scope_filtered.triggered.connect(lambda: self._set_reconcile_scope("filtered"))
+        scope_group.addAction(self.act_reconcile_scope_filtered)
+
+        reconcile_menu.addSeparator()
+
         self.act_reconcile_settings = reconcile_menu.addAction("")
         self.act_reconcile_settings.setIcon(get_gear_icon(size=12))
         self.act_reconcile_settings.triggered.connect(self._open_reconcile_settings)
@@ -1942,7 +1963,21 @@ class TransferTabView(QWidget):
         """Checks which RAW and JPG files in source are missing in destination and marks them for transfer."""
         return self.reconcile_missing_files("both")
 
-    def reconcile_missing_files(self, mode: str = "both") -> List[Path]:
+    def _set_reconcile_scope(self, scope: str):
+        """Persists whether reconciliation checks all items or only the active source filter."""
+        clean_scope = "filtered" if scope == "filtered" else "all"
+        self.config.transfer_reconcile_scope = clean_scope
+        if hasattr(self, "act_reconcile_scope_all"):
+            self.act_reconcile_scope_all.setChecked(clean_scope == "all")
+        if hasattr(self, "act_reconcile_scope_filtered"):
+            self.act_reconcile_scope_filtered.setChecked(clean_scope == "filtered")
+        try:
+            self.config.save()
+        except Exception:
+            pass
+        self._update_reconcile_action_label()
+
+    def reconcile_missing_files(self, mode: str = "both", scope: Optional[str] = None) -> List[Path]:
         """
         Reconciles source (left) with destination (right).
         Uses the comparison method defined in `self.config.transfer_reconcile_method`:
@@ -1969,8 +2004,11 @@ class TransferTabView(QWidget):
             self.pane_source.refresh(force_scan=True)
 
         mode_clean = mode.lower()
+        active_scope = (scope or getattr(self.config, "transfer_reconcile_scope", "all") or "all").lower()
+        source_pool = self.pane_source.filtered_items if active_scope == "filtered" else self.pane_source.all_items
+
         candidate_items: List[TransferItem] = []
-        for it in self.pane_source.all_items:
+        for it in source_pool:
             if mode_clean == "jpg" and not it.is_jpeg:
                 continue
             elif mode_clean == "raw" and not it.is_raw:
@@ -2103,17 +2141,18 @@ class TransferTabView(QWidget):
             "sha256": "SHA-256"
         }
         m_lbl = method_labels.get(method, "Name")
+        scope_suffix = ", Filter" if active_scope == "filtered" else ""
         labels = {"jpg": "JPGs", "raw": "RAWs", "both": "RAW & JPG", "all": "Dateien"}
         lbl = labels.get(mode_clean, "Dateien")
         count = len(missing_items)
         if count > 0:
-            self.lbl_reconcile_status.setText(f"✓ {count} fehlende {lbl} markiert ({m_lbl})")
+            self.lbl_reconcile_status.setText(f"✓ {count} fehlende {lbl} markiert ({m_lbl}{scope_suffix})")
             self.lbl_reconcile_status.setStyleSheet("color: #4ade80; font-size: 9px; font-weight: bold;")
-            self.lbl_reconcile_status.setToolTip(f"{count} {lbl} links gefunden, die im Zielordner fehlen (geprüft nach {m_lbl}). Zur Übertragung markiert.")
+            self.lbl_reconcile_status.setToolTip(f"{count} {lbl} links gefunden, die im Zielordner fehlen (geprüft nach {m_lbl}{scope_suffix}). Zur Übertragung markiert.")
         else:
-            self.lbl_reconcile_status.setText(f"✓ Ziel aktuell (0 {lbl} fehlen, {m_lbl})")
+            self.lbl_reconcile_status.setText(f"✓ Ziel aktuell (0 {lbl} fehlen, {m_lbl}{scope_suffix})")
             self.lbl_reconcile_status.setStyleSheet("color: #38bdf8; font-size: 9px;")
-            self.lbl_reconcile_status.setToolTip(f"Alle {lbl} aus dem Quellordner sind im Zielordner bereits vorhanden (geprüft nach {m_lbl}).")
+            self.lbl_reconcile_status.setToolTip(f"Alle {lbl} aus dem Quellordner sind im Zielordner bereits vorhanden (geprüft nach {m_lbl}{scope_suffix}).")
 
         return [it.path for it in missing_items]
 

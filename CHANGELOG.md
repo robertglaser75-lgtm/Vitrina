@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.10] - 2026-11-21
+
+### Hinzugefügt
+- **Abgleich-Bereich wählbar (*Alle Dateien* vs. *Nur aktueller Filter*) (`transfer_tab.py`, `config.py`):**
+  - Im `Abgleich ▾`-Menü (`btn_reconcile`) kann nun per Auswahl festgelegt werden, ob *„Alle Dateien im Quellordner“* (Standard) oder *„Nur aktueller Filter“* abgeglichen und markiert werden (`transfer_reconcile_scope` in `AppConfig`).
+
 ## [0.34.9] - 2026-11-21
 
 ### Hinzugefügt
