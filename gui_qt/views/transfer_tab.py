@@ -410,10 +410,12 @@ class TransferPaneWidget(QWidget):
 
         self.combo_status = ResponsiveComboBox()
         self.combo_status.setToolTip("Bearbeitungsstatus: Alle Status")
-        self.combo_status.addItem(get_check_all_icon("#94a3b8", 12), "Alle Status")
-        self.combo_status.addItem(get_check_all_icon("#10b981", 12), "Bearbeitet")
-        self.combo_status.addItem(get_camera_icon("#38bdf8", 12), "SOOC")
-        self.combo_status.addItem(get_star_icon(1, color="#fbbf24", size=12), "Bewertet ★+")
+        self.combo_status.addItem(get_check_all_icon("#94a3b8", 12), "Alle Status", "all")
+        self.combo_status.addItem(get_check_all_icon("#10b981", 12), "Bearbeitet", "edited")
+        self.combo_status.addItem(get_camera_icon("#38bdf8", 12), "SOOC", "sooc")
+        for stars in range(1, 6):
+            label = f"Bewertet ({stars}★)" if stars == 5 else f"Bewertet ({stars}★+)"
+            self.combo_status.addItem(get_star_icon(True, color="#fbbf24", size=12), label, f"rating:{stars}")
         self.combo_status.currentTextChanged.connect(lambda t: self.combo_status.setToolTip(f"Bearbeitungsstatus: {t}"))
         self.combo_status.currentIndexChanged.connect(self.apply_filter)
         f_row1.addWidget(self.combo_status)
@@ -1014,7 +1016,7 @@ class TransferPaneWidget(QWidget):
         """Applies format, status, text search filters, and active sort order."""
         query = self.edit_search.text().strip().lower()
         type_idx = self.combo_type.currentIndex()
-        status_idx = self.combo_status.currentIndex()
+        status_key = str(self.combo_status.currentData() or "all")
 
         filtered: List[TransferItem] = []
         for it in self.all_items:
@@ -1034,13 +1036,15 @@ class TransferPaneWidget(QWidget):
             elif type_idx == 5 and not it.has_xmp:  # Mit XMP / Bearbeitung
                 continue
 
-            # Status filter
-            if status_idx == 1 and not (it.has_xmp or it.workflow_status == "EDITED"):  # Bearbeitet
+            # Status / Rating filter
+            if status_key == "edited" and not (it.has_xmp or it.workflow_status == "EDITED"):
                 continue
-            elif status_idx == 2 and (it.has_xmp or it.workflow_status == "EDITED"):  # SOOC
+            elif status_key == "sooc" and (it.has_xmp or it.workflow_status == "EDITED"):
                 continue
-            elif status_idx == 3 and it.rating < 1:  # Bewertet (★+)
-                continue
+            elif status_key.startswith("rating:"):
+                min_stars = int(status_key.split(":", 1)[1])
+                if it.rating < min_stars:
+                    continue
 
             filtered.append(it)
 
@@ -1153,8 +1157,10 @@ class TransferPaneWidget(QWidget):
         default_icon = self._get_placeholder_icon()
         for it in self.filtered_items:
             is_checked = str(it.path) in self._checked_paths
+            stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
             grid_item = QListWidgetItem()
-            grid_item.setText(f"{it.name}\n{format_size(it.size)}")
+            grid_item.setText(f"{it.name}\n{stars_str} • {format_size(it.size)}")
+            grid_item.setToolTip(f"{it.name}\nBewertung: {stars_str} ({it.rating}/5)\nGröße: {format_size(it.size)}")
             grid_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             grid_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
             grid_item.setData(Qt.ItemDataRole.UserRole, str(it.path))

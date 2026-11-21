@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.8")
+        self.assertEqual(__version__, "0.34.9")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1907,6 +1907,41 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             QTest.mouseClick(sv.btn_prev, Qt.MouseButton.LeftButton)
             self.assertEqual(sv.current_idx, 0)
             sv.close()
+
+    def test_transfer_rating_filter_and_grid_stars(self):
+        from gui_qt.views.transfer_tab import TransferItem, TransferTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = AppConfig(transfer_source_dir=tmpdir, transfer_target_dir=tmpdir)
+            tt = TransferTabView(cfg)
+            pane = tt.pane_source
+            pane.all_items = [
+                TransferItem(Path(tmpdir) / "a.jpg", "a.jpg", ".jpg", 100, 0.0, False, True, False, True, rating=0),
+                TransferItem(Path(tmpdir) / "b.jpg", "b.jpg", ".jpg", 100, 0.0, False, True, False, True, rating=2),
+                TransferItem(Path(tmpdir) / "c.jpg", "c.jpg", ".jpg", 100, 0.0, False, True, False, True, rating=4),
+                TransferItem(Path(tmpdir) / "d.jpg", "d.jpg", ".jpg", 100, 0.0, False, True, False, True, rating=5),
+            ]
+            pane.apply_filter()
+
+            # All 4 visible and grid items show star rating
+            self.assertEqual(pane.list_grid.count(), 4)
+            self.assertIn("☆☆☆☆☆", pane.list_grid.item(0).text())
+            self.assertIn("★★☆☆☆", pane.list_grid.item(1).text())
+            self.assertIn("★★★★☆", pane.list_grid.item(2).text())
+            self.assertIn("★★★★★", pane.list_grid.item(3).text())
+
+            # Filter by 3★+ -> only c.jpg (4) and d.jpg (5)
+            idx_3 = pane.combo_status.findData("rating:3")
+            self.assertGreaterEqual(idx_3, 0)
+            pane.combo_status.setCurrentIndex(idx_3)
+            self.assertEqual([it.name for it in pane.filtered_items], ["c.jpg", "d.jpg"])
+
+            # Filter by 5★ -> only d.jpg (5)
+            idx_5 = pane.combo_status.findData("rating:5")
+            self.assertGreaterEqual(idx_5, 0)
+            pane.combo_status.setCurrentIndex(idx_5)
+            self.assertEqual([it.name for it in pane.filtered_items], ["d.jpg"])
+            tt.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget
