@@ -153,6 +153,7 @@ class AppConfig:
     culling_dock_collapsed: bool = False
     culling_dock_tab: int = 0  # 0: Verzeichnisse, 1: Filter
     culling_zoom_mode: str = "fit"  # "fit", "100"
+    culling_external_scope: str = "current"  # "current" or "all"
     culling_splitter_sizes: List[int] = field(default_factory=lambda: [300, 360, 900])
     # Tab 3: Sichern & Archivieren (Transfer-Workflow)
     transfer_source_show_files: bool = True

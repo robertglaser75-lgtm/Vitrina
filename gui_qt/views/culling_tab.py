@@ -641,6 +641,18 @@ class CullingTabView(QWidget):
         lbl_sec_ext.setStyleSheet("font-size: 11px; font-weight: bold;")
         layout_ext.addWidget(lbl_sec_ext)
 
+        self.combo_ext_scope = QComboBox()
+        self.combo_ext_scope.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.combo_ext_scope.setMinimumContentsLength(8)
+        self.combo_ext_scope.addItem("Nur aktuelles Bild", "current")
+        self.combo_ext_scope.addItem("Alle im Verzeichnis", "all")
+        self.combo_ext_scope.setToolTip("Auswahl, ob nur das aktuelle Foto oder alle Fotos im Verzeichnis an Darktable/Topaz übergeben werden")
+        saved_ext_scope = getattr(self.config, "culling_external_scope", "current")
+        idx_ext = self.combo_ext_scope.findData(saved_ext_scope)
+        self.combo_ext_scope.setCurrentIndex(max(0, idx_ext))
+        self.combo_ext_scope.currentIndexChanged.connect(self._on_ext_scope_changed)
+        layout_ext.addWidget(self.combo_ext_scope)
+
         self.btn_darktable = QPushButton("Darktable (RAW) [Strg+D]")
         self.btn_darktable.setObjectName("cullingDarktableBtn")
         self.btn_darktable.setIcon(get_filmstrip_icon("#f472b6", 13))
@@ -1344,58 +1356,64 @@ class CullingTabView(QWidget):
     def _on_filmstrip_item_clicked(self, idx: int):
         self.set_current_index(idx)
 
-    def _launch_darktable(self):
-        """Passes RAW files of current selection (or all 3★+ picked) to Darktable."""
-        pool = self.filtered_items if self.filtered_items else self.items
-        if not pool:
+    def _on_ext_scope_changed(self):
+        """Persists the external editor target scope ('current' or 'all')."""
+        scope = self.combo_ext_scope.currentData() or "current"
+        self.config.culling_external_scope = scope
+        try:
+            self.config.save()
+        except Exception:
+            pass
+
+    def _collect_external_targets(self, scope: Optional[str] = None) -> List[CullingItem]:
+        """Collects target items for external editors ('current' photo or 'all' in directory)."""
+        active_scope = (scope or self.combo_ext_scope.currentData() or getattr(self.config, "culling_external_scope", "current")).lower()
+        if active_scope == "all":
+            return [it for it in self.items if not it.is_rejected]
+        if 0 <= self.current_idx < len(self.filtered_items):
+            return [self.filtered_items[self.current_idx]]
+        if 0 <= self.current_idx < len(self.items):
+            return [self.items[self.current_idx]]
+        return []
+
+    def _launch_external_editor(self, editor: str, scope: Optional[str] = None):
+        """Launches Darktable (RAW) or Topaz Photo (JPEG) for the chosen scope."""
+        if not self.items and not self.filtered_items:
             QMessageBox.information(self, "Keine Fotos", "Es sind keine Fotos zum Übergeben geladen.")
             return
 
-        # Prefer 3+ star items or current item if none picked
-        targets = [it for it in pool if it.rating >= 3 and not it.is_rejected]
-        if not targets and 0 <= self.current_idx < len(self.filtered_items):
-            targets = [self.filtered_items[self.current_idx]]
+        targets = self._collect_external_targets(scope=scope)
+        is_darktable = (editor == "darktable")
+        files = [
+            (it.raw_path if is_darktable else it.jpeg_path)
+            for it in targets
+            if (it.raw_path if is_darktable else it.jpeg_path) is not None
+        ]
 
-        raw_files = []
-        for it in targets:
-            if it.raw_path:
-                raw_files.append(it.raw_path)
-
-        if not raw_files:
-            QMessageBox.warning(self, "Keine RAW-Dateien", "In der aktuellen Auswahl wurden keine RAW-Dateien gefunden.")
+        if not files:
+            kind_lbl = "RAW" if is_darktable else "JPEG"
+            QMessageBox.warning(self, f"Keine {kind_lbl}-Dateien", f"In der aktuellen Auswahl wurden keine {kind_lbl}-Dateien gefunden.")
             return
 
-        ok, msg = launch_darktable(raw_files, self.config.darktable_path)
-        if ok:
-            QMessageBox.information(self, "Darktable gestartet", msg)
+        if is_darktable:
+            ok, msg = launch_darktable(files, self.config.darktable_path)
+            title = "Darktable"
         else:
-            QMessageBox.critical(self, "Fehler beim Starten von Darktable", msg)
+            ok, msg = launch_topaz_photo(files, self.config.topaz_path)
+            title = "Topaz Photo"
+
+        if ok:
+            QMessageBox.information(self, f"{title} gestartet", msg)
+        else:
+            QMessageBox.critical(self, f"Fehler beim Starten von {title}", msg)
+
+    def _launch_darktable(self):
+        """Passes RAW files to Darktable according to the selected external editor scope."""
+        self._launch_external_editor("darktable")
 
     def _launch_topaz(self):
-        """Passes JPEG files of current selection (or all 3★+ picked) to Topaz Photo."""
-        pool = self.filtered_items if self.filtered_items else self.items
-        if not pool:
-            QMessageBox.information(self, "Keine Fotos", "Es sind keine Fotos zum Übergeben geladen.")
-            return
-
-        targets = [it for it in pool if it.rating >= 3 and not it.is_rejected]
-        if not targets and 0 <= self.current_idx < len(self.filtered_items):
-            targets = [self.filtered_items[self.current_idx]]
-
-        jpg_files = []
-        for it in targets:
-            if it.jpeg_path:
-                jpg_files.append(it.jpeg_path)
-
-        if not jpg_files:
-            QMessageBox.warning(self, "Keine JPEG-Dateien", "In der aktuellen Auswahl wurden keine JPEG-Dateien gefunden.")
-            return
-
-        ok, msg = launch_topaz_photo(jpg_files, self.config.topaz_path)
-        if ok:
-            QMessageBox.information(self, "Topaz Photo gestartet", msg)
-        else:
-            QMessageBox.critical(self, "Fehler beim Starten von Topaz Photo", msg)
+        """Passes JPEG files to Topaz Photo according to the selected external editor scope."""
+        self._launch_external_editor("topaz")
 
     def _apply_reject_action(self):
         """Executes the configured reject action."""

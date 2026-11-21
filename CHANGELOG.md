@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.11] - 2026-11-21
+
+### Hinzugefügt
+- **Auswahl für Externe Editoren (*Nur aktuelles Bild* vs. *Alle im Verzeichnis*) (`culling_tab.py`, `config.py`):**
+  - Im Bereich **EXTERNE EDITOREN** (`CullingTabView`) kann über `combo_ext_scope` nun gewählt werden, ob **Darktable (RAW)** und **Topaz Photo (JPEG)** nur für das aktuell angezeigte Bild oder für alle (nicht abgelehnten) Fotos im Verzeichnis gestartet werden (`culling_external_scope` in `AppConfig`).
+
 ## [0.34.10] - 2026-11-21
 
 ### Hinzugefügt

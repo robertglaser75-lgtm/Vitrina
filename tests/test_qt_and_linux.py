@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.10")
+        self.assertEqual(__version__, "0.34.11")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1973,6 +1973,47 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual([p.name for p in missing_filtered], ["keep_5.jpg"])
             self.assertIn("Filter", tt.lbl_reconcile_status.text())
             tt.close()
+
+    def test_culling_external_editor_scope_current_vs_all(self):
+        from unittest.mock import patch
+        from gui_qt.views.culling_tab import CullingItem, CullingTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            r1 = Path(tmpdir) / "a.orf"
+            r2 = Path(tmpdir) / "b.orf"
+            j1 = Path(tmpdir) / "a.jpg"
+            j2 = Path(tmpdir) / "b.jpg"
+            for p in (r1, r2, j1, j2):
+                p.write_bytes(b"data")
+
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            ct = CullingTabView(cfg)
+            ct.items = [
+                CullingItem(primary_path=r1, companion_path=j1),
+                CullingItem(primary_path=r2, companion_path=j2),
+            ]
+            ct.filtered_items = list(ct.items)
+            ct.current_idx = 0
+
+            # 1. Default scope = "current": passes only current item
+            with patch("gui_qt.views.culling_tab.launch_darktable", return_value=(True, "ok")) as mock_dt, \
+                 patch("gui_qt.views.culling_tab.QMessageBox.information"):
+                ct._launch_darktable()
+                mock_dt.assert_called_once()
+                self.assertEqual(mock_dt.call_args[0][0], [r1])
+
+            # 2. Scope = "all": passes all non-rejected items in directory
+            idx_all = ct.combo_ext_scope.findData("all")
+            self.assertGreaterEqual(idx_all, 0)
+            ct.combo_ext_scope.setCurrentIndex(idx_all)
+            self.assertEqual(cfg.culling_external_scope, "all")
+
+            with patch("gui_qt.views.culling_tab.launch_topaz_photo", return_value=(True, "ok")) as mock_tp, \
+                 patch("gui_qt.views.culling_tab.QMessageBox.information"):
+                ct._launch_topaz()
+                mock_tp.assert_called_once()
+                self.assertEqual(mock_tp.call_args[0][0], [j1, j2])
+            ct.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget
