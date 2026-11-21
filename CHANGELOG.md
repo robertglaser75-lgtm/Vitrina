@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.8] - 2026-11-21
+
+### Behoben
+- **Einzelansicht & Bildbetrachter – Direkte Navigation per Klick & Pfeiltasten (`single_view.py`, `main_window.py`, `quick_preview_dialog.py`):**
+  - `Qt.FocusPolicy.NoFocus` auf die Navigations- und Toolbar-Buttons gesetzt (sowie `setAutoDefault(False)` im Bildbetrachter) und `self.single_view.setFocus()` beim Wechsel in die Einzelansicht ergänzt, sodass Buttons keinen Tastaturfokus mehr abfangen.
+  - Pfeiltaste links (`Key_Left`) und rechts (`Key_Right`) schalten nun in der Einzelansicht und im Bildbetrachter jederzeit direkt ein Bild zurück bzw. weiter.
+
 ## [0.34.7] - 2026-11-20
 
 ### Geändert

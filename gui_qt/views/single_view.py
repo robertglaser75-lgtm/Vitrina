@@ -57,6 +57,7 @@ class MediaSingleView(QWidget):
         # Previous Button
         self.btn_prev = QPushButton("◀ Vorheriges")
         self.btn_prev.setObjectName("chipBtn")
+        self.btn_prev.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_prev.setToolTip("Vorheriges Foto (Taste A oder Pfeil-Links)")
         self.btn_prev.clicked.connect(self._prev_item)
         top_layout.addWidget(self.btn_prev)
@@ -64,6 +65,7 @@ class MediaSingleView(QWidget):
         # Next Button
         self.btn_next = QPushButton("Nächstes ▶")
         self.btn_next.setObjectName("chipBtn")
+        self.btn_next.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_next.setToolTip("Nächstes Foto (Taste D oder Pfeil-Rechts)")
         self.btn_next.clicked.connect(self._next_item)
         top_layout.addWidget(self.btn_next)
@@ -92,6 +94,7 @@ class MediaSingleView(QWidget):
 
         # Selection Checkbox
         self.chk_selected = QCheckBox("Für Import ausgewählt [S]")
+        self.chk_selected.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.chk_selected.toggled.connect(self._on_selection_toggled)
         top_layout.addWidget(self.chk_selected)
 
@@ -99,6 +102,7 @@ class MediaSingleView(QWidget):
         self.btn_zoom = QPushButton("100% Zoom")
         self.btn_zoom.setIcon(get_zoom_icon())
         self.btn_zoom.setObjectName("chipBtn")
+        self.btn_zoom.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_zoom.setToolTip("Zwischen 'Einpassen' und '100% Originalgröße' umschalten (Taste F)")
         self.btn_zoom.clicked.connect(self._toggle_zoom)
         top_layout.addWidget(self.btn_zoom)
@@ -107,6 +111,7 @@ class MediaSingleView(QWidget):
         self.btn_fullscreen = QPushButton("Vollbild")
         self.btn_fullscreen.setIcon(get_fullscreen_icon())
         self.btn_fullscreen.setObjectName("chipBtn")
+        self.btn_fullscreen.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_fullscreen.setToolTip("In separater Vollbild-Vorschau öffnen (Leertaste)")
         self.btn_fullscreen.clicked.connect(self._on_fullscreen_clicked)
         top_layout.addWidget(self.btn_fullscreen)
@@ -438,16 +443,21 @@ class MediaSingleView(QWidget):
     def keyPressEvent(self, event: QKeyEvent):
         key = event.key()
         scheme = getattr(self.config, "navigation_scheme", DEFAULT_NAVIGATION_SCHEME) if self.config else DEFAULT_NAVIGATION_SCHEME
-        if is_nav_prev(key, scheme):
+        if key == Qt.Key.Key_Left or is_nav_prev(key, scheme):
             self._prev_item()
-        elif is_nav_next(key, scheme):
+            event.accept()
+        elif key == Qt.Key.Key_Right or is_nav_next(key, scheme):
             self._next_item()
+            event.accept()
         elif key == Qt.Key.Key_S:
             self.chk_selected.setChecked(not self.chk_selected.isChecked())
+            event.accept()
         elif key == Qt.Key.Key_F:
             self._toggle_zoom()
+            event.accept()
         elif key == Qt.Key.Key_Space:
             self._on_fullscreen_clicked()
+            event.accept()
         else:
             super().keyPressEvent(event)
 

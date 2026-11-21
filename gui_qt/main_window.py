@@ -597,6 +597,7 @@ class MainWindow(QMainWindow):
         elif mode == "single":
             self.view_stack.setCurrentWidget(self.single_view)
             self.single_view.set_items(items, self.exif_inspector._current_item)
+            self.single_view.setFocus()
         elif mode == "tree":
             self.view_stack.setCurrentWidget(self.target_tree_view)
         else:

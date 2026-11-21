@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.7")
+        self.assertEqual(__version__, "0.34.8")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1867,6 +1867,46 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(h.logicalIndex(1), 1)
             self.assertFalse(pane.table_view.isColumnHidden(2))
             tt.close()
+
+    def test_single_view_button_and_arrow_key_navigation(self):
+        from PIL import Image
+        from PySide6.QtTest import QTest
+        from core.exif_reader import extract_metadata
+        from core.importer import ScanItem
+        from gui_qt.views.single_view import MediaSingleView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            items = []
+            for i in range(3):
+                p = Path(tmpdir) / f"sv_{i}.jpg"
+                Image.new("RGB", (80, 80), color=(i * 70, 100, 150)).save(p, format="JPEG")
+                items.append(ScanItem(
+                    source_path=p, metadata=extract_metadata(p),
+                    target_path=p, is_duplicate=False, file_hash="", status="Neu"
+                ))
+
+            sv = MediaSingleView(config=AppConfig())
+            sv.set_items(items, items[0])
+            sv.show()
+            sv.setFocus()
+            QApplication.processEvents()
+
+            self.assertEqual(sv.current_idx, 0)
+            self.assertEqual(sv.btn_next.focusPolicy(), Qt.FocusPolicy.NoFocus)
+            self.assertEqual(sv.btn_prev.focusPolicy(), Qt.FocusPolicy.NoFocus)
+
+            # Single click advances immediately
+            QTest.mouseClick(sv.btn_next, Qt.MouseButton.LeftButton)
+            self.assertEqual(sv.current_idx, 1)
+
+            # Left/Right arrow keys work even after clicking buttons
+            QTest.keyClick(sv, Qt.Key.Key_Right)
+            self.assertEqual(sv.current_idx, 2)
+            QTest.keyClick(sv, Qt.Key.Key_Left)
+            self.assertEqual(sv.current_idx, 1)
+            QTest.mouseClick(sv.btn_prev, Qt.MouseButton.LeftButton)
+            self.assertEqual(sv.current_idx, 0)
+            sv.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

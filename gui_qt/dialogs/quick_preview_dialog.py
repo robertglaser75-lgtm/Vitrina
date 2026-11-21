@@ -132,11 +132,15 @@ class QuickPreviewDialog(QDialog):
 
         self.btn_prev = QPushButton("\u25C0 Vorheriges")
         self.btn_prev.setObjectName("secondaryBtn")
+        self.btn_prev.setAutoDefault(False)
+        self.btn_prev.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_prev.clicked.connect(self._prev_item)
         header.addWidget(self.btn_prev)
 
         self.btn_next = QPushButton("Nächstes \u25B6")
         self.btn_next.setObjectName("secondaryBtn")
+        self.btn_next.setAutoDefault(False)
+        self.btn_next.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_next.clicked.connect(self._next_item)
         header.addWidget(self.btn_next)
 
@@ -164,6 +168,8 @@ class QuickPreviewDialog(QDialog):
         pf_layout.setContentsMargins(4, 4, 4, 4)
 
         self.scroll_area = QScrollArea()
+        self.scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.scroll_area.viewport().setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll_area.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -898,10 +904,12 @@ class QuickPreviewDialog(QDialog):
             self._rotate_by(-90)
         elif key == Qt.Key.Key_R:
             self._rotate_by(90)
-        elif is_nav_prev(key, scheme):
+        elif key == Qt.Key.Key_Left or is_nav_prev(key, scheme):
             self._prev_item()
-        elif is_nav_next(key, scheme):
+            event.accept()
+        elif key == Qt.Key.Key_Right or is_nav_next(key, scheme):
             self._next_item()
+            event.accept()
         elif key == Qt.Key.Key_S:
             self.chk_selected.setChecked(not self.chk_selected.isChecked())
         else:
