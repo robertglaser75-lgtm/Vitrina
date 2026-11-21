@@ -27,13 +27,18 @@ from gui_qt.styles.icons import get_collapse_panel_icon, get_filter_icon, get_re
 @dataclass
 class CullingFilterCriteria:
     file_type: str = "ALL"         # "ALL", "RAW_ANY", "JPEG_ANY", "PAIR_ONLY", "RAW_ONLY", "JPEG_ONLY"
-    rating_mode: str = "ALL"       # "ALL", "MIN_1", "MIN_2", "MIN_3", "MIN_4", "EXACT_5", "UNRATED"
-    status: str = "ALL"            # "ALL", "PICKED", "REJECTED", "NOT_REJECTED"
-    color_label: str = "ALL"       # "ALL", "Red", "Yellow", "Green", "Blue", "Purple", "NONE"
+    rating_mode: str = "ALL"       # "ALL", "MIN_1".."MIN_4", "EXACT_1".."EXACT_5", "UNRATED"
+    status: str = "ALL"            # "ALL", "PICKED", "REJECTED", "NOT_REJECTED", "UNMARKED"
+    color_label: str = "ALL"       # "ALL", "ANY", "Red", "Yellow", "Green", "Blue", "Purple", "NONE"
     workflow_status: str = "ALL"   # "ALL", "UNCHECKED", "SOOC_OK", "TO_EDIT", "IN_PROGRESS", "EDITED"
+    edit_export: str = "ALL"       # "ALL", "DARKTABLE_YES", "DARKTABLE_NO", "FAMILY_YES", "FAMILY_NO"
     camera: str = "ALL"            # "ALL" or specific camera string
     lens: str = "ALL"              # "ALL" or specific lens string
+    capture_date: str = "ALL"      # "ALL" or "YYYY-MM-DD"
     iso_range: str = "ALL"         # "ALL", "LOW", "MID", "HIGH", "VERY_HIGH"
+    focal_range: str = "ALL"       # "ALL", "WIDE", "STANDARD", "TELE", "SUPER_TELE"
+    aperture_range: str = "ALL"    # "ALL", "WIDE_OPEN", "MEDIUM", "STOPPED_DOWN"
+    gps_filter: str = "ALL"        # "ALL", "WITH_GPS", "WITHOUT_GPS"
     search_text: str = ""          # Case-insensitive substring query
 
     def is_active(self) -> bool:
@@ -44,9 +49,14 @@ class CullingFilterCriteria:
             or self.status != "ALL"
             or self.color_label != "ALL"
             or self.workflow_status != "ALL"
+            or self.edit_export != "ALL"
             or self.camera != "ALL"
             or self.lens != "ALL"
+            or self.capture_date != "ALL"
             or self.iso_range != "ALL"
+            or self.focal_range != "ALL"
+            or self.aperture_range != "ALL"
+            or self.gps_filter != "ALL"
             or bool(self.search_text.strip())
         )
 
@@ -73,62 +83,75 @@ class CullingFilterCriteria:
                 return False
 
         # 2. Rating
-        if self.rating_mode == "MIN_1" and item.rating < 1:
-            return False
-        elif self.rating_mode == "MIN_2" and item.rating < 2:
-            return False
-        elif self.rating_mode == "MIN_3" and item.rating < 3:
-            return False
-        elif self.rating_mode == "MIN_4" and item.rating < 4:
-            return False
-        elif self.rating_mode == "EXACT_5" and item.rating != 5:
-            return False
+        if self.rating_mode.startswith("MIN_"):
+            min_stars = int(self.rating_mode.split("_")[1])
+            if item.rating < min_stars:
+                return False
+        elif self.rating_mode.startswith("EXACT_"):
+            exact_stars = int(self.rating_mode.split("_")[1])
+            if item.rating != exact_stars:
+                return False
         elif self.rating_mode == "UNRATED" and item.rating != 0:
             return False
 
-        # 3. Status (Picked / Rejected)
+        # 3. Status (Picked / Rejected / Unmarked)
         if self.status == "PICKED" and not item.is_picked:
             return False
         elif self.status == "REJECTED" and not item.is_rejected:
             return False
         elif self.status == "NOT_REJECTED" and item.is_rejected:
             return False
+        elif self.status == "UNMARKED" and (item.is_picked or item.is_rejected):
+            return False
 
         # 4. Color Label
         if self.color_label != "ALL":
             if self.color_label == "NONE" and item.color_label:
                 return False
-            elif self.color_label != "NONE" and item.color_label != self.color_label:
+            elif self.color_label == "ANY" and not item.color_label:
+                return False
+            elif self.color_label not in ("NONE", "ANY") and item.color_label != self.color_label:
                 return False
 
         # 5. Workflow Status (Qualität passt / Zu bearbeiten / Bearbeitet)
         if self.workflow_status != "ALL":
-            if self.workflow_status == "UNCHECKED" and item.workflow_status != "UNCHECKED":
-                return False
-            elif self.workflow_status == "SOOC_OK" and item.workflow_status != "SOOC_OK":
-                return False
-            elif self.workflow_status == "TO_EDIT" and item.workflow_status != "TO_EDIT":
-                return False
-            elif self.workflow_status == "IN_PROGRESS" and item.workflow_status != "IN_PROGRESS":
-                return False
-            elif self.workflow_status == "EDITED" and item.workflow_status != "EDITED":
+            if item.workflow_status != self.workflow_status:
                 return False
 
-        # 6. Camera
+        # 5b. Darktable & Familienalbum Export
+        if self.edit_export == "DARKTABLE_YES" and not item.has_darktable_edit:
+            return False
+        elif self.edit_export == "DARKTABLE_NO" and item.has_darktable_edit:
+            return False
+        elif self.edit_export == "FAMILY_YES" and not item.family_album_exported:
+            return False
+        elif self.edit_export == "FAMILY_NO" and item.family_album_exported:
+            return False
+
+        # 6. Camera & Lens
         if self.camera != "ALL":
             cam = item.metadata.camera_name if item.metadata else ""
             if cam != self.camera:
                 return False
 
-        # 6. Lens (Extended EXIF)
         if self.lens != "ALL":
             lens = item.metadata.lens_model if item.metadata else ""
             if lens != self.lens:
                 return False
 
+        # 6b. Capture Date
+        if self.capture_date != "ALL":
+            date_str = (
+                item.metadata.date_taken.strftime("%Y-%m-%d")
+                if (item.metadata and item.metadata.date_taken)
+                else ""
+            )
+            if date_str != self.capture_date:
+                return False
+
         # 7. ISO Range (Extended EXIF)
-        if self.iso_range != "ALL" and item.metadata:
-            iso = item.metadata.iso
+        if self.iso_range != "ALL":
+            iso = item.metadata.iso if item.metadata else None
             if iso is None:
                 return False
             if self.iso_range == "LOW" and iso > 400:
@@ -140,13 +163,57 @@ class CullingFilterCriteria:
             elif self.iso_range == "VERY_HIGH" and iso <= 6400:
                 return False
 
+        # 7b. Focal Length Range
+        if self.focal_range != "ALL":
+            fl = item.metadata.focal_length if item.metadata else None
+            if fl is None:
+                return False
+            if self.focal_range == "WIDE" and fl >= 35:
+                return False
+            elif self.focal_range == "STANDARD" and not (35 <= fl <= 70):
+                return False
+            elif self.focal_range == "TELE" and not (70 < fl <= 200):
+                return False
+            elif self.focal_range == "SUPER_TELE" and fl <= 200:
+                return False
+
+        # 7c. Aperture Range
+        if self.aperture_range != "ALL":
+            fn = item.metadata.f_number if item.metadata else None
+            if fn is None:
+                return False
+            if self.aperture_range == "WIDE_OPEN" and fn > 2.8:
+                return False
+            elif self.aperture_range == "MEDIUM" and not (2.8 < fn <= 5.6):
+                return False
+            elif self.aperture_range == "STOPPED_DOWN" and fn <= 5.6:
+                return False
+
+        # 7d. GPS Data
+        if self.gps_filter != "ALL":
+            has_gps = bool(
+                item.metadata
+                and item.metadata.gps_lat is not None
+                and item.metadata.gps_lon is not None
+            )
+            if self.gps_filter == "WITH_GPS" and not has_gps:
+                return False
+            elif self.gps_filter == "WITHOUT_GPS" and has_gps:
+                return False
+
         # 8. Text Search
         if self.search_text.strip():
             query = self.search_text.strip().lower()
             name = item.primary_path.name.lower()
-            cam = (item.metadata.camera_name.lower() if item.metadata else "")
-            lens = (item.metadata.lens_model.lower() if item.metadata else "")
-            if query not in name and query not in cam and query not in lens:
+            comp_name = item.companion_path.name.lower() if item.companion_path else ""
+            cam = item.metadata.camera_name.lower() if item.metadata else ""
+            lens = item.metadata.lens_model.lower() if item.metadata else ""
+            if (
+                query not in name
+                and query not in comp_name
+                and query not in cam
+                and query not in lens
+            ):
                 return False
 
         return True
@@ -262,23 +329,29 @@ class CullingFilterWidget(QWidget):
         self.cmb_rating.addItem("★★ 2+ Sterne", "MIN_2")
         self.cmb_rating.addItem("★★★ 3+ Sterne", "MIN_3")
         self.cmb_rating.addItem("★★★★ 4+ Sterne", "MIN_4")
+        self.cmb_rating.addItem("Genau 1 Stern (★)", "EXACT_1")
+        self.cmb_rating.addItem("Genau 2 Sterne (★★)", "EXACT_2")
+        self.cmb_rating.addItem("Genau 3 Sterne (★★★)", "EXACT_3")
+        self.cmb_rating.addItem("Genau 4 Sterne (★★★★)", "EXACT_4")
         self.cmb_rating.addItem("★★★★★ 5 Sterne", "EXACT_5")
         self.cmb_rating.addItem("Ohne Bewertung (0★)", "UNRATED")
         self.cmb_rating.currentIndexChanged.connect(self._emit_change)
         lt_tags.addWidget(self.cmb_rating)
 
-        # Status ComboBox (Picked, Rejected)
+        # Status ComboBox (Picked, Rejected, Unmarked)
         self.cmb_status = QComboBox()
         self.cmb_status.addItem("Alle Status", "ALL")
         self.cmb_status.addItem("✔ Nur Behalten [P]", "PICKED")
         self.cmb_status.addItem("✖ Nur Abgelehnt [X]", "REJECTED")
         self.cmb_status.addItem("Nicht abgelehnt (P & Normal)", "NOT_REJECTED")
+        self.cmb_status.addItem("Ohne Status (weder P noch X)", "UNMARKED")
         self.cmb_status.currentIndexChanged.connect(self._emit_change)
         lt_tags.addWidget(self.cmb_status)
 
         # Color Label ComboBox
         self.cmb_color = QComboBox()
         self.cmb_color.addItem("Alle Farblabels", "ALL")
+        self.cmb_color.addItem("Mit Farblabel (beliebig)", "ANY")
         self.cmb_color.addItem("🔴 Rot", "Red")
         self.cmb_color.addItem("🟡 Gelb", "Yellow")
         self.cmb_color.addItem("🟢 Grün", "Green")
@@ -313,10 +386,19 @@ class CullingFilterWidget(QWidget):
         self.cmb_workflow_status.currentIndexChanged.connect(self._emit_change)
         lt_wf.addWidget(self.cmb_workflow_status)
 
+        self.cmb_edit_export = QComboBox()
+        self.cmb_edit_export.addItem("Alle (Darktable / Album)", "ALL")
+        self.cmb_edit_export.addItem("Mit Darktable-Bearbeitung", "DARKTABLE_YES")
+        self.cmb_edit_export.addItem("Ohne Darktable-Bearbeitung", "DARKTABLE_NO")
+        self.cmb_edit_export.addItem("Im Familienalbum exportiert", "FAMILY_YES")
+        self.cmb_edit_export.addItem("Nicht im Familienalbum", "FAMILY_NO")
+        self.cmb_edit_export.currentIndexChanged.connect(self._emit_change)
+        lt_wf.addWidget(self.cmb_edit_export)
+
         content_layout.addWidget(card_wf)
 
         # -------------------------------------------------------------
-        # 4. KAMERA (Camera)
+        # 4. KAMERA & AUFNAHMEDATUM
         # -------------------------------------------------------------
         card_cam = QFrame()
         card_cam.setObjectName("filterSectionCard")
@@ -324,7 +406,7 @@ class CullingFilterWidget(QWidget):
         lt_cam.setContentsMargins(6, 6, 6, 6)
         lt_cam.setSpacing(4)
 
-        lbl_cam = QLabel("Kamera (Camera)")
+        lbl_cam = QLabel("Kamera & Aufnahmetag")
         lbl_cam.setStyleSheet(label_head_style)
         lt_cam.addWidget(lbl_cam)
 
@@ -333,10 +415,15 @@ class CullingFilterWidget(QWidget):
         self.cmb_camera.currentIndexChanged.connect(self._emit_change)
         lt_cam.addWidget(self.cmb_camera)
 
+        self.cmb_date = QComboBox()
+        self.cmb_date.addItem("Alle Aufnahmetage", "ALL")
+        self.cmb_date.currentIndexChanged.connect(self._emit_change)
+        lt_cam.addWidget(self.cmb_date)
+
         content_layout.addWidget(card_cam)
 
         # -------------------------------------------------------------
-        # 4. ERWEITERTE EXIF-FILTER (Objektiv, ISO, Suche)
+        # 5. ERWEITERTE EXIF-FILTER (Objektiv, ISO, Brennweite, Blende, GPS, Suche)
         # -------------------------------------------------------------
         card_exif = QFrame()
         card_exif.setObjectName("filterSectionCard")
@@ -350,7 +437,7 @@ class CullingFilterWidget(QWidget):
 
         # Search field
         self.txt_search = QLineEdit()
-        self.txt_search.setPlaceholderText("Dateiname / Suche...")
+        self.txt_search.setPlaceholderText("Dateiname / Kamera / Objektiv...")
         self.txt_search.addAction(get_search_icon("#94a3b8", 12), QLineEdit.ActionPosition.LeadingPosition)
         self.txt_search.textChanged.connect(self._emit_change)
         lt_exif.addWidget(self.txt_search)
@@ -370,6 +457,33 @@ class CullingFilterWidget(QWidget):
         self.cmb_iso.addItem("ISO > 6400 (Sehr hoch)", "VERY_HIGH")
         self.cmb_iso.currentIndexChanged.connect(self._emit_change)
         lt_exif.addWidget(self.cmb_iso)
+
+        # Focal Length Range ComboBox
+        self.cmb_focal = QComboBox()
+        self.cmb_focal.addItem("Alle Brennweiten", "ALL")
+        self.cmb_focal.addItem("Weitwinkel (< 35 mm)", "WIDE")
+        self.cmb_focal.addItem("Standard (35 - 70 mm)", "STANDARD")
+        self.cmb_focal.addItem("Tele (70 - 200 mm)", "TELE")
+        self.cmb_focal.addItem("Super-Tele (> 200 mm)", "SUPER_TELE")
+        self.cmb_focal.currentIndexChanged.connect(self._emit_change)
+        lt_exif.addWidget(self.cmb_focal)
+
+        # Aperture Range ComboBox
+        self.cmb_aperture = QComboBox()
+        self.cmb_aperture.addItem("Alle Blenden", "ALL")
+        self.cmb_aperture.addItem("Offenblende (≤ f/2.8)", "WIDE_OPEN")
+        self.cmb_aperture.addItem("Mittlere Blende (f/2.8 - f/5.6)", "MEDIUM")
+        self.cmb_aperture.addItem("Abgeblendet (> f/5.6)", "STOPPED_DOWN")
+        self.cmb_aperture.currentIndexChanged.connect(self._emit_change)
+        lt_exif.addWidget(self.cmb_aperture)
+
+        # GPS Filter ComboBox
+        self.cmb_gps = QComboBox()
+        self.cmb_gps.addItem("Alle GPS-Stände", "ALL")
+        self.cmb_gps.addItem("Mit GPS-Standort", "WITH_GPS")
+        self.cmb_gps.addItem("Ohne GPS-Standort", "WITHOUT_GPS")
+        self.cmb_gps.currentIndexChanged.connect(self._emit_change)
+        lt_exif.addWidget(self.cmb_gps)
 
         content_layout.addWidget(card_exif)
 
@@ -421,9 +535,14 @@ class CullingFilterWidget(QWidget):
             status=self.cmb_status.currentData() or "ALL",
             color_label=self.cmb_color.currentData() or "ALL",
             workflow_status=self.cmb_workflow_status.currentData() or "ALL",
+            edit_export=self.cmb_edit_export.currentData() or "ALL",
             camera=self.cmb_camera.currentData() or "ALL",
             lens=self.cmb_lens.currentData() or "ALL",
+            capture_date=self.cmb_date.currentData() or "ALL",
             iso_range=self.cmb_iso.currentData() or "ALL",
+            focal_range=self.cmb_focal.currentData() or "ALL",
+            aperture_range=self.cmb_aperture.currentData() or "ALL",
+            gps_filter=self.cmb_gps.currentData() or "ALL",
             search_text=self.txt_search.text(),
         )
 
@@ -435,21 +554,28 @@ class CullingFilterWidget(QWidget):
         self.cmb_status.setCurrentIndex(0)
         self.cmb_color.setCurrentIndex(0)
         self.cmb_workflow_status.setCurrentIndex(0)
+        self.cmb_edit_export.setCurrentIndex(0)
         self.cmb_camera.setCurrentIndex(0)
         self.cmb_lens.setCurrentIndex(0)
+        self.cmb_date.setCurrentIndex(0)
         self.cmb_iso.setCurrentIndex(0)
+        self.cmb_focal.setCurrentIndex(0)
+        self.cmb_aperture.setCurrentIndex(0)
+        self.cmb_gps.setCurrentIndex(0)
         self.txt_search.clear()
         self._block_signals = False
 
         self._emit_change()
 
     def update_folder_items(self, items: List[CullingItem]):
-        """Populates dynamic dropdowns (Cameras, Lenses) from folder items."""
+        """Populates dynamic dropdowns (Cameras, Lenses, Capture Dates) from folder items."""
         prev_camera = self.cmb_camera.currentData() or "ALL"
         prev_lens = self.cmb_lens.currentData() or "ALL"
+        prev_date = self.cmb_date.currentData() or "ALL"
 
         camera_counts: Dict[str, int] = {}
         lens_counts: Dict[str, int] = {}
+        date_counts: Dict[str, int] = {}
 
         for it in items:
             if it.metadata:
@@ -459,6 +585,9 @@ class CullingFilterWidget(QWidget):
                 lens = it.metadata.lens_model.strip()
                 if lens:
                     lens_counts[lens] = lens_counts.get(lens, 0) + 1
+                if it.metadata.date_taken:
+                    d_str = it.metadata.date_taken.strftime("%Y-%m-%d")
+                    date_counts[d_str] = date_counts.get(d_str, 0) + 1
 
         self._block_signals = True
 
@@ -481,6 +610,16 @@ class CullingFilterWidget(QWidget):
             if lens_name == prev_lens:
                 target_lens_idx = idx
         self.cmb_lens.setCurrentIndex(target_lens_idx)
+
+        # Update Capture Date ComboBox
+        self.cmb_date.clear()
+        self.cmb_date.addItem("Alle Aufnahmetage", "ALL")
+        target_date_idx = 0
+        for idx, (d_str, cnt) in enumerate(sorted(date_counts.items()), 1):
+            self.cmb_date.addItem(f"{d_str} ({cnt})", d_str)
+            if d_str == prev_date:
+                target_date_idx = idx
+        self.cmb_date.setCurrentIndex(target_date_idx)
 
         self._block_signals = False
 

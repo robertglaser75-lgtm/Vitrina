@@ -33,8 +33,8 @@ from gui_qt.key_navigation import (
 from gui_qt.models.culling_model import CullingItem, execute_reject_action, scan_culling_folder
 from gui_qt.styles.icons import (
     get_camera_icon, get_check_all_icon, get_clear_icon, get_collapse_panel_icon,
-    get_expand_panel_icon, get_filmstrip_icon, get_folder_icon, get_refresh_icon,
-    get_tag_icon, get_trash_icon, get_zoom_fit_icon, get_zoom_icon
+    get_expand_panel_icon, get_filmstrip_icon, get_filter_icon, get_folder_icon,
+    get_refresh_icon, get_tag_icon, get_trash_icon, get_zoom_fit_icon, get_zoom_icon
 )
 from gui_qt.views.culling_filter import CullingFilterCriteria
 from gui_qt.views.culling_left_dock import CullingLeftNavigationDock
@@ -733,6 +733,14 @@ class CullingTabView(QWidget):
 
         strip_layout.addStretch()
 
+        self.btn_toggle_filter = QPushButton("Filter")
+        self.btn_toggle_filter.setObjectName("cullingToggleFilmstripBtn")
+        self.btn_toggle_filter.setIcon(get_filter_icon(size=14))
+        self.btn_toggle_filter.setIconSize(QSize(14, 14))
+        self.btn_toggle_filter.setToolTip("Bilder-Filter im linken Dock öffnen")
+        self.btn_toggle_filter.clicked.connect(lambda: self.left_dock.show_tab(1))
+        strip_layout.addWidget(self.btn_toggle_filter)
+
         is_strip_vis = getattr(self.config, "culling_show_filmstrip", True)
         self.btn_toggle_filmstrip = QPushButton("Filmstreifen ausblenden [T]" if is_strip_vis else "Filmstreifen einblenden [T]")
         self.btn_toggle_filmstrip.setObjectName("cullingToggleFilmstripBtn")
@@ -939,6 +947,11 @@ class CullingTabView(QWidget):
             self.filtered_items = list(self.items)
 
         self.left_dock.update_match_stats(len(self.filtered_items), len(self.items))
+        if hasattr(self, "btn_toggle_filter"):
+            if self._current_filter and self._current_filter.is_active():
+                self.btn_toggle_filter.setText(f"Filter ({len(self.filtered_items)}/{len(self.items)})")
+            else:
+                self.btn_toggle_filter.setText("Filter")
         self._update_stats_label()
 
         if self.filtered_items:
@@ -1214,6 +1227,11 @@ class CullingTabView(QWidget):
                 if cur_p == path_str:
                     self.canvas.set_pixmap(pix, keep_zoom=True)
 
+    def _reapply_filter_if_needed(self):
+        """Re-evaluates the active filter when mutable item metadata changes."""
+        if self._current_filter and self._current_filter.is_active():
+            self._apply_filter(keep_current=True)
+
     def set_current_rating(self, stars: int):
         if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
             return
@@ -1225,6 +1243,7 @@ class CullingTabView(QWidget):
         self.filmstrip.update_card(self.current_idx, it)
         self._render_current_item()
         self._update_stats_label()
+        self._reapply_filter_if_needed()
 
     def _toggle_pick(self):
         if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
@@ -1239,6 +1258,7 @@ class CullingTabView(QWidget):
         self.filmstrip.update_card(self.current_idx, it)
         self._render_current_item()
         self._update_stats_label()
+        self._reapply_filter_if_needed()
 
     def _toggle_reject(self):
         if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
@@ -1252,6 +1272,7 @@ class CullingTabView(QWidget):
         self.filmstrip.update_card(self.current_idx, it)
         self._render_current_item()
         self._update_stats_label()
+        self._reapply_filter_if_needed()
 
     def set_workflow_status(self, status: str):
         if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
@@ -1274,9 +1295,7 @@ class CullingTabView(QWidget):
         self.filmstrip.update_card(self.current_idx, it)
         self._render_current_item()
         self._update_stats_label()
-
-        if self._current_filter and self._current_filter.workflow_status != "ALL":
-            self._apply_filter(keep_current=True)
+        self._reapply_filter_if_needed()
 
     def _toggle_raw_jpg_view(self):
         if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):

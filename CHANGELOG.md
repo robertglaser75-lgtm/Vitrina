@@ -3,6 +3,18 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.12] - 2026-11-21
+
+### Hinzugefügt
+- **Vollständige Filterung in *Sichten und Sortieren* (`culling_filter.py`, `culling_tab.py`):**
+  - **Exakte Sterne- & Status-Filter:** Zusätzliche Optionen für exakte Bewertungen (`Genau 1★` bis `Genau 4★`), `Ohne Status (weder P noch X)` sowie `Mit Farblabel (beliebig)`.
+  - **Bearbeitung & Export:** Neuer Filter für Darktable-Bearbeitung und Familienalbum-Export (`DARKTABLE_YES`/`NO`, `FAMILY_YES`/`NO`).
+  - **Erweiterte EXIF-Filter:** Neue Filter für **Aufnahmetag** (dynamisch aus den Ordnerbildern), **Brennweite** (Weitwinkel/Standard/Tele/Super-Tele), **Blende** (Offenblende/Mittel/Abgeblendet) und **GPS-Standort** (`WITH_GPS`/`WITHOUT_GPS`); Textsuche durchsucht nun auch Companion-Dateinamen.
+  - **Canvas-Filterbutton & Live-Reaktivität:** Neuer `Filter`-Button in der Canvas-Leiste öffnet direkt das Filter-Dock und zeigt die aktive Trefferanzahl; Bewertungs-, Pick- und Ablehnen-Aktionen aktualisieren aktive Filter nun sofort live.
+
+### Behoben
+- **ISO-Filter ohne Metadaten (`culling_filter.py`):** Bilder ohne EXIF-Daten werden bei aktivem ISO-Filter nun korrekt ausgeblendet statt durchgelassen.
+
 ## [0.34.11] - 2026-11-21
 
 ### Hinzugefügt

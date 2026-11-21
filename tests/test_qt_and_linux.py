@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.11")
+        self.assertEqual(__version__, "0.34.12")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2013,6 +2013,81 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 ct._launch_topaz()
                 mock_tp.assert_called_once()
                 self.assertEqual(mock_tp.call_args[0][0], [j1, j2])
+            ct.close()
+
+    def test_culling_comprehensive_filters_and_reactivity(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from core.exif_reader import MediaMetadata
+        from gui_qt.views.culling_filter import CullingFilterCriteria, CullingFilterWidget
+        from gui_qt.views.culling_tab import CullingItem, CullingTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p1 = Path(tmpdir) / "wide_gps.orf"
+            c1 = Path(tmpdir) / "wide_gps_comp.jpg"
+            p2 = Path(tmpdir) / "tele_dt.jpg"
+            p3 = Path(tmpdir) / "nometa.jpg"
+            for p in (p1, c1, p2, p3):
+                p.write_bytes(b"data")
+
+            meta1 = MediaMetadata(
+                file_path=p1, orig_name=p1.name, extension=".orf", file_size=100,
+                date_taken=datetime(2026, 5, 10, 12, 0), date_source="EXIF",
+                camera_name="OM-1", lens_model="12-40mm", f_number=2.8,
+                iso=200, focal_length=14.0, gps_lat=48.1, gps_lon=11.5,
+            )
+            meta2 = MediaMetadata(
+                file_path=p2, orig_name=p2.name, extension=".jpg", file_size=100,
+                date_taken=datetime(2026, 5, 11, 14, 0), date_source="EXIF",
+                camera_name="OM-1", lens_model="40-150mm", f_number=8.0,
+                iso=3200, focal_length=150.0,
+            )
+
+            it1 = CullingItem(
+                primary_path=p1, companion_path=c1, metadata=meta1,
+                rating=3, color_label="Green", family_album_exported=True,
+            )
+            it2 = CullingItem(
+                primary_path=p2, metadata=meta2,
+                rating=5, is_picked=True, has_darktable_edit=True,
+            )
+            it3 = CullingItem(primary_path=p3, metadata=None, rating=0)
+            items = [it1, it2, it3]
+
+            # Exact rating, unmarked status, color ANY, edit/export, date, focal, aperture, GPS, ISO None-fix, companion search
+            self.assertEqual([i for i in items if CullingFilterCriteria(rating_mode="EXACT_3").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(status="UNMARKED").matches(i)], [it1, it3])
+            self.assertEqual([i for i in items if CullingFilterCriteria(color_label="ANY").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(edit_export="DARKTABLE_YES").matches(i)], [it2])
+            self.assertEqual([i for i in items if CullingFilterCriteria(edit_export="FAMILY_YES").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(capture_date="2026-05-11").matches(i)], [it2])
+            self.assertEqual([i for i in items if CullingFilterCriteria(focal_range="WIDE").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(focal_range="TELE").matches(i)], [it2])
+            self.assertEqual([i for i in items if CullingFilterCriteria(aperture_range="WIDE_OPEN").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(aperture_range="STOPPED_DOWN").matches(i)], [it2])
+            self.assertEqual([i for i in items if CullingFilterCriteria(gps_filter="WITH_GPS").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(iso_range="LOW").matches(i)], [it1])
+            self.assertEqual([i for i in items if CullingFilterCriteria(search_text="_comp").matches(i)], [it1])
+
+            # Widget dynamic capture_date population and reset
+            fw = CullingFilterWidget()
+            fw.update_folder_items(items)
+            self.assertGreaterEqual(fw.cmb_date.findData("2026-05-10"), 1)
+            fw.cmb_focal.setCurrentIndex(fw.cmb_focal.findData("WIDE"))
+            self.assertTrue(fw.get_criteria().is_active())
+            fw.reset_filters()
+            self.assertFalse(fw.get_criteria().is_active())
+
+            # CullingTabView button & reactive re-filtering on rating change
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            ct = CullingTabView(cfg)
+            ct.items = items
+            ct._on_filter_changed(CullingFilterCriteria(rating_mode="EXACT_3"))
+            self.assertEqual(ct.filtered_items, [it1])
+            self.assertIn("1/3", ct.btn_toggle_filter.text())
+            with patch("gui_qt.views.culling_tab.sync_pair_xmp"):
+                ct.set_current_rating(4)
+            self.assertEqual(ct.filtered_items, [])
             ct.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
