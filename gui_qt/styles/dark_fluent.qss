@@ -1325,3 +1325,14 @@ QGroupBox::title {
     padding: 8px 12px;
 }
 
+QSplitter::handle:horizontal {
+    background-color: #1e293b;
+    width: 5px;
+    margin: 2px 1px;
+    border-radius: 2px;
+}
+
+QSplitter::handle:horizontal:hover {
+    background-color: #38bdf8;
+}
+

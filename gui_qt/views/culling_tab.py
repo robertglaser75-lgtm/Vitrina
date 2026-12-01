@@ -367,6 +367,8 @@ class CullingTabView(QWidget):
         # Ultrawide Splitter: Left Sidebar for Controls, Right Workspace for Maximum Height Canvas
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(7)
+        self.splitter.splitterMoved.connect(self._on_splitter_moved)
 
         # -------------------------------------------------------------
         # PANE 1: LEFT NAVIGATION DOCK (Verzeichnisse & Filter)
@@ -811,7 +813,7 @@ class CullingTabView(QWidget):
             self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             self.sidebar_scroll.horizontalScrollBar().setValue(0)
             self.sidebar_scroll.setMinimumWidth(enforced_min_w)
-            self.sidebar_scroll.setMaximumWidth(max(440, enforced_min_w + 120))
+            self.sidebar_scroll.setMaximumWidth(16777215)
             if hasattr(self, "splitter") and self.splitter:
                 sizes = self.splitter.sizes()
                 if len(sizes) == 3 and sizes[1] > 0 and sizes[1] < enforced_min_w:
@@ -822,7 +824,14 @@ class CullingTabView(QWidget):
         else:
             self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             self.sidebar_scroll.setMinimumWidth(60)
-            self.sidebar_scroll.setMaximumWidth(max(440, enforced_min_w + 120))
+            self.sidebar_scroll.setMaximumWidth(16777215)
+
+    def _on_splitter_moved(self, pos: int, index: int):
+        """Remembers the user-chosen left dock width across collapse/expand cycles."""
+        if hasattr(self, "left_dock") and self.left_dock and not self.left_dock.is_collapsed:
+            sizes = self.splitter.sizes()
+            if sizes and sizes[0] >= 48:
+                self.left_dock.expanded_width = sizes[0]
 
     def _set_photo_actions_enabled(self, enabled: bool):
         """Enables or disables photo-specific controls (culling, zoom, rating, workflow, editors)."""

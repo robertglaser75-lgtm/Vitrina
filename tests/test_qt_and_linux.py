@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.17")
+        self.assertEqual(__version__, "0.34.18")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2200,6 +2200,7 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             ct.splitter.setSizes([540, 500, 560])
             QApplication.processEvents()
             self.assertEqual(ct.left_dock.width(), 540)
+            self.assertEqual(ct.splitter.handleWidth(), 7)
             ct.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

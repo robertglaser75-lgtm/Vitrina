@@ -1334,3 +1334,14 @@ QGroupBox::title {
     border-radius: 6px;
     padding: 8px 12px;
 }
+
+QSplitter::handle:horizontal {
+    background-color: #cbd5e1;
+    width: 5px;
+    margin: 2px 1px;
+    border-radius: 2px;
+}
+
+QSplitter::handle:horizontal:hover {
+    background-color: #0284c7;
+}

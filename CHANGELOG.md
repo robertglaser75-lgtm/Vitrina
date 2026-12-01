@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.18] - 2026-12-01
+
+### Behoben
+- **Sichtbarer Splitter-Griff & freie Spalten-Skalierung in *Sichten und Sortieren* (`culling_tab.py`, `dark_fluent.qss`, `light_fluent.qss`):**
+  - `QSplitter.setHandleWidth(7)` und sichtbares Hover-Styling für `QSplitter::handle:horizontal` in beiden Themes ergänzt, damit der Trenn-Griff deutlich erkennbar und leicht greifbar ist.
+  - Künstliche `setMaximumWidth`-Begrenzung der mittleren Seitenleiste (`sidebar_scroll`) entfernt, damit diese beim Verkleinern der linken Spalte nicht blockiert.
+  - `_on_splitter_moved()` merkt sich die manuell gezogene Breite der linken Spalte über Einklappen/Ausklappen hinweg.
+
 ## [0.34.17] - 2026-12-01
 
 ### Behoben
