@@ -105,18 +105,14 @@ class MainWindow(QMainWindow):
             self.showMaximized()
 
     def _set_app_icon(self):
-        icon = QIcon()
-        for size_name in ["icon_16.png", "icon_32.png", "icon_48.png", "icon_64.png", "icon_128.png", "icon_256.png", "icon_512.png", "vitrina.png"]:
-            p = Path("assets") / size_name
-            if p.exists():
-                icon.addFile(str(p))
-        for ico_name in ["vitrina.ico", "icon.ico", "fotodown.ico"]:
-            p = Path("assets") / ico_name
-            if p.exists():
-                icon.addFile(str(p))
-                break
+        from PySide6.QtWidgets import QApplication
+        from .styles.icons import load_vitrina_app_icon
+        icon = load_vitrina_app_icon()
         if not icon.isNull():
             self.setWindowIcon(icon)
+            app = QApplication.instance()
+            if app and app.windowIcon().isNull():
+                app.setWindowIcon(icon)
 
     def _setup_ui(self):
         central_widget = QWidget()
@@ -802,9 +798,33 @@ class MainWindow(QMainWindow):
         self.action_bar.lbl_status.setText(f"Fertig: {stats.copied_success} Einheiten erfolgreich kopiert ({mb:.1f} MB).")
         self._start_scan()
 
+        target_p = stats.primary_destination_folder or Path(self.config.target_dir)
+        self._sync_culling_to_imported_folder(target_p)
+
         if box.clickedButton() == btn_cull:
-            target_p = Path(self.config.target_dir)
-            self.open_culling_tab(target_p)
+            self.header_banner.switch_tab(1)
+
+    def _sync_culling_to_imported_folder(self, folder_path: Path):
+        """Sets the Culling tab (Sichten & Sortieren) to the newly imported folder."""
+        if not folder_path or not folder_path.exists():
+            return
+        tree = getattr(self.culling_tab_view, "dir_tree", None)
+        if tree is not None:
+            root_path = getattr(tree, "root_path", None)
+            try:
+                in_tree = bool(root_path and folder_path.resolve().is_relative_to(root_path.resolve()))
+            except Exception:
+                in_tree = False
+            if in_tree:
+                tree.refresh()
+            else:
+                cfg_target = Path(self.config.target_dir)
+                try:
+                    under_target = cfg_target.exists() and folder_path.resolve().is_relative_to(cfg_target.resolve())
+                except Exception:
+                    under_target = False
+                tree.set_root_folder(cfg_target if under_target else folder_path)
+        self.culling_tab_view.load_folder(folder_path)
 
     def _on_worker_error(self, err_msg: str):
         self.action_bar.set_busy(False)

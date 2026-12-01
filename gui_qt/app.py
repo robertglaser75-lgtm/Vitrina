@@ -24,8 +24,7 @@ def run_gui():
     if sys.platform == "win32":
         try:
             import ctypes
-            app_id = f"RobertGlaser.Vitrina.App.{__version__}"
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("RobertGlaser.Vitrina.App")
         except Exception:
             pass
 
@@ -33,22 +32,16 @@ def run_gui():
     app.setApplicationName("Vitrina")
     app.setApplicationVersion(__version__)
     app.setOrganizationName("RobertGlaser")
+    if hasattr(app, "setDesktopFileName"):
+        app.setDesktopFileName("vitrina")
 
     # Initialize theme engine with default dark theme (MainWindow synchronizes with config)
     from .styles.theme import theme_manager
     theme_manager.apply_theme("dark", app)
 
-    # Set Multi-Resolution Window Icon
-    app_icon = QIcon()
-    for size_name in ["icon_16.png", "icon_32.png", "icon_48.png", "icon_64.png", "icon_128.png", "icon_256.png", "icon_512.png", "vitrina.png"]:
-        p = Path("assets") / size_name
-        if p.exists():
-            app_icon.addFile(str(p))
-    for ico_name in ["vitrina.ico", "icon.ico", "fotodown.ico"]:
-        p = Path("assets") / ico_name
-        if p.exists():
-            app_icon.addFile(str(p))
-            break
+    # Set Multi-Resolution Window / Taskbar Icon
+    from .styles.icons import load_vitrina_app_icon
+    app_icon = load_vitrina_app_icon()
     if not app_icon.isNull():
         app.setWindowIcon(app_icon)
 

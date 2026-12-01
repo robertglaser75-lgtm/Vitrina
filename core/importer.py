@@ -72,6 +72,14 @@ class ImportStats:
     sidecars_copied: int = 0
     failed: int = 0
     bytes_copied: int = 0
+    destination_folders: List[Path] = field(default_factory=list)
+
+    @property
+    def primary_destination_folder(self) -> Optional[Path]:
+        """Returns the most recent folder files were imported into, if any."""
+        if not self.destination_folders:
+            return None
+        return self.destination_folders[-1]
 
 
 class ImporterEngine:
@@ -447,6 +455,8 @@ class ImporterEngine:
                             shutil.copy2(sc, sc_bk_dest)
 
                 stats.copied_success += 1
+                if dest.parent not in stats.destination_folders:
+                    stats.destination_folders.append(dest.parent)
 
                 # Record primary in history
                 self.history.record_import(

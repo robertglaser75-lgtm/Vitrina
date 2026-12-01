@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.12")
+        self.assertEqual(__version__, "0.34.13")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2089,6 +2089,50 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 ct.set_current_rating(4)
             self.assertEqual(ct.filtered_items, [])
             ct.close()
+
+    def test_app_icon_resolves_regardless_of_cwd(self):
+        import os
+        from gui_qt.styles.icons import load_vitrina_app_icon
+
+        orig_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            try:
+                os.chdir(tmpdir)
+                icon = load_vitrina_app_icon()
+                self.assertFalse(icon.isNull())
+                self.assertGreater(len(icon.availableSizes()), 0)
+            finally:
+                os.chdir(orig_cwd)
+
+    def test_import_finished_sets_culling_to_downloaded_folder(self):
+        from unittest.mock import MagicMock, patch
+        from core.importer import ImportStats
+        from gui_qt.main_window import MainWindow
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root_dir = Path(tmpdir) / "Fotos"
+            dl_dir = root_dir / "2026" / "2026-12-01"
+            dl_dir.mkdir(parents=True)
+
+            mw = MainWindow.__new__(MainWindow)
+            mw.config = AppConfig(target_dir=str(root_dir))
+            mw.action_bar = MagicMock()
+            mw.header_banner = MagicMock()
+            mw._start_scan = MagicMock()
+            mw.culling_tab_view = MagicMock()
+            mw.culling_tab_view.dir_tree = MagicMock()
+            mw.culling_tab_view.dir_tree.root_path = root_dir
+
+            stats = ImportStats(copied_success=3, destination_folders=[dl_dir])
+            with patch("gui_qt.main_window.QMessageBox") as mock_mb:
+                mock_box = mock_mb.return_value
+                mock_box.addButton.side_effect = ["cull_btn", "ok_btn"]
+                mock_box.clickedButton.return_value = "ok_btn"
+                mw._on_import_finished(stats)
+
+            mw.culling_tab_view.dir_tree.refresh.assert_called_once()
+            mw.culling_tab_view.load_folder.assert_called_once_with(dl_dir)
+            mw.header_banner.switch_tab.assert_not_called()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

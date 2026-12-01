@@ -1175,6 +1175,43 @@ def get_star_icon(filled: bool = True, color: Optional[str] = None, size: int = 
     return _make_icon(_draw, size)
 
 
+def get_assets_dir():
+    """Resolves the assets directory reliably regardless of the current working directory."""
+    import sys
+    from pathlib import Path
+
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "assets")
+    candidates.append(Path(__file__).resolve().parents[2] / "assets")
+    candidates.append(Path.cwd() / "assets")
+
+    for cand in candidates:
+        if cand.is_dir():
+            return cand
+    return candidates[0]
+
+
+def load_vitrina_app_icon() -> QIcon:
+    """Loads the multi-resolution Vitrina application/taskbar icon from assets."""
+    assets_dir = get_assets_dir()
+    icon = QIcon()
+    for name in [
+        "icon_16.png", "icon_32.png", "icon_48.png", "icon_64.png",
+        "icon_128.png", "icon_256.png", "icon_512.png", "icon.png", "vitrina.png",
+    ]:
+        p = assets_dir / name
+        if p.exists():
+            icon.addFile(str(p))
+    for ico_name in ["vitrina.ico", "icon.ico", "fotodown.ico"]:
+        p = assets_dir / ico_name
+        if p.exists():
+            icon.addFile(str(p))
+            break
+    return icon
+
+
 
 
 

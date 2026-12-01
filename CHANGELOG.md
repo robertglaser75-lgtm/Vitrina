@@ -3,6 +3,15 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.13] - 2026-12-01
+
+### Behoben
+- **Sichten-Ordner nach Import automatisch aktualisieren (`importer.py`, `main_window.py`):**
+  - `ImportStats` erfasst nun alle Zielordner (`destination_folders` / `primary_destination_folder`), in die Dateien importiert wurden.
+  - Nach Abschluss des Imports stellt `MainWindow` den Bereich **Sichten und Sortieren** immer automatisch auf den heruntergeladenen Zielordner ein (inkl. Aktualisierung des Verzeichnisbaums), unabhängig davon, ob im Abschlussdialog „OK“ oder „Jetzt sichten & bewerten“ gewählt wird.
+- **Vitrina-Icon in der Taskleiste (`icons.py`, `app.py`, `main_window.py`):**
+  - Neuer zentraler Icon-Loader `load_vitrina_app_icon()` mit verlässlicher Pfadauflösung von `assets/` unabhängig vom aktuellen Arbeitsverzeichnis (inkl. `icon.png`, Multi-Size-PNGs, `icon.ico` sowie `setDesktopFileName("vitrina")` und stabiler Windows-`AppUserModelID`).
+
 ## [0.34.12] - 2026-11-21
 
 ### Hinzugefügt
