@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.25")
+        self.assertEqual(__version__, "0.34.26")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2293,6 +2293,35 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(moved_multi, [target_parent / "Tag2", target_parent / "Tag3"])
             self.assertTrue((target_parent / "Tag2" / "a.jpg").is_file())
             self.assertTrue((target_parent / "Tag3" / "b.jpg").is_file())
+            tree.close()
+
+    def test_culling_tree_rename_folder(self):
+        from unittest.mock import patch
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            old_dir = root / "AlterName"
+            existing_dir = root / "Vorhanden"
+            old_dir.mkdir()
+            existing_dir.mkdir()
+            (old_dir / "bild.jpg").write_bytes(b"img")
+
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root))
+            tree = CullingDirectoryTreeWidget(cfg)
+            renamed_events: list[tuple[Path, Path]] = []
+            tree.folder_renamed.connect(lambda o, n: renamed_events.append((o, n)))
+
+            # Guard: existing target name
+            with patch("gui_qt.views.culling_tree.QMessageBox.warning") as mock_warn:
+                self.assertIsNone(tree.rename_folder(source_folder=old_dir, new_name="Vorhanden"))
+                mock_warn.assert_called_once()
+
+            dest = tree.rename_folder(source_folder=old_dir, new_name="NeuerName")
+            self.assertEqual(dest, root / "NeuerName")
+            self.assertFalse(old_dir.exists())
+            self.assertTrue((dest / "bild.jpg").is_file())
+            self.assertEqual(renamed_events, [(old_dir, dest)])
             tree.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

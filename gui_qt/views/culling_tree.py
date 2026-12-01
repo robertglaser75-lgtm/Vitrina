@@ -17,7 +17,10 @@ from typing import Dict, List, Optional
 import weakref
 
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal, QUrl
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel
+from PySide6.QtGui import (
+    QBrush, QColor, QDesktopServices, QFont, QIcon, QKeySequence,
+    QShortcut, QStandardItem, QStandardItemModel
+)
 from PySide6.QtWidgets import (
     QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog,
     QLabel, QMenu, QMessageBox, QPushButton, QSizePolicy, QTreeView, QVBoxLayout, QWidget
@@ -27,8 +30,8 @@ from core.config import AppConfig
 from gui_qt.models.culling_model import count_folder_images
 from gui_qt.styles.icons import (
     get_collapse_panel_icon, get_columns_icon, get_folder_icon,
-    get_minus_icon, get_move_icon, get_plus_icon, get_refresh_icon, get_sort_icon,
-    get_icon_color
+    get_minus_icon, get_move_icon, get_plus_icon, get_refresh_icon,
+    get_rename_icon, get_sort_icon, get_icon_color
 )
 from gui_qt.styles.theme import theme_manager
 from gui_qt.widgets.elided_label import ElidedLabel
@@ -45,6 +48,7 @@ class CullingDirectoryTreeWidget(QWidget):
     collapse_panel_requested = Signal()
     merge_requested = Signal(list, object)  # (source_folders: List[Path], target_folder: Optional[Path])
     folder_moved = Signal(Path, Path)  # (old_path, new_path)
+    folder_renamed = Signal(Path, Path)  # (old_path, new_path)
 
     _instances: "weakref.WeakSet[CullingDirectoryTreeWidget]" = weakref.WeakSet()
     MIN_COL_WIDTHS: Dict[int, int] = {
@@ -148,6 +152,15 @@ class CullingDirectoryTreeWidget(QWidget):
         self.btn_move_folder.clicked.connect(lambda: self.move_folders())
         title_row.addWidget(self.btn_move_folder)
 
+        self.btn_rename_folder = QPushButton()
+        self.btn_rename_folder.setObjectName("treeToolBtn")
+        self.btn_rename_folder.setIcon(get_rename_icon(get_icon_color("normal"), 13))
+        self.btn_rename_folder.setIconSize(QSize(13, 13))
+        self.btn_rename_folder.setFixedSize(24, 22)
+        self.btn_rename_folder.setToolTip("Ausgewählten Ordner umbenennen [F2]")
+        self.btn_rename_folder.clicked.connect(lambda: self.rename_folder())
+        title_row.addWidget(self.btn_rename_folder)
+
         self.btn_change_root = QPushButton()
         self.btn_change_root.setObjectName("treeToolBtn")
         self.btn_change_root.setIcon(get_folder_icon(get_icon_color("accent"), 13))
@@ -206,6 +219,9 @@ class CullingDirectoryTreeWidget(QWidget):
         self.tree_view.customContextMenuRequested.connect(self._on_context_menu)
         self.tree_view.expanded.connect(self._on_node_expanded)
         self.tree_view.clicked.connect(self._on_item_clicked)
+        self._shortcut_rename = QShortcut(QKeySequence(Qt.Key.Key_F2), self.tree_view)
+        self._shortcut_rename.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self._shortcut_rename.activated.connect(lambda: self.rename_folder())
 
         # Connect collapse button now that tree_view exists
         self.btn_collapse_all.clicked.connect(self.tree_view.collapseAll)
@@ -299,8 +315,8 @@ class CullingDirectoryTreeWidget(QWidget):
         """Minimum width needed to display all header icon buttons without clipping."""
         buttons = [
             self.btn_columns, self.btn_sort, self.btn_refresh, self.btn_new_folder,
-            self.btn_move_folder, self.btn_change_root, self.btn_expand_all,
-            self.btn_collapse_all, self.btn_collapse_panel,
+            self.btn_move_folder, self.btn_rename_folder, self.btn_change_root,
+            self.btn_expand_all, self.btn_collapse_all, self.btn_collapse_panel,
         ]
         visible_w = sum(b.width() or 24 for b in buttons if b.isVisible())
         return max(190, visible_w + 36)
@@ -865,6 +881,70 @@ class CullingDirectoryTreeWidget(QWidget):
 
         return [d for _, d in moved_pairs]
 
+    def rename_folder(
+        self,
+        source_folder: Optional[Path] = None,
+        new_name: Optional[str] = None,
+    ) -> Optional[Path]:
+        """Renames source_folder (or current selection) in place, refreshes tree, and selects it."""
+        src = source_folder or self._get_selected_folder()
+        if not src or not src.exists() or not src.is_dir():
+            QMessageBox.warning(self, "Ordner umbenennen", "Kein gültiger Ordner ausgewählt.")
+            return None
+
+        if self.root_path and src.resolve() == self.root_path.resolve():
+            QMessageBox.warning(
+                self,
+                "Ordner umbenennen",
+                "Der aktuelle Einstiegspunkt kann nicht umbenannt werden.",
+            )
+            return None
+
+        if new_name is None:
+            text, ok = QInputDialog.getText(
+                self,
+                "Ordner umbenennen",
+                f"Neuer Name für '{src.name}':",
+                text=src.name,
+            )
+            if not ok:
+                return None
+            new_name = text
+
+        clean_name = new_name.strip()
+        invalid_chars = set('<>:"/\\|?*')
+        if not clean_name or clean_name in {".", ".."} or any(c in invalid_chars for c in clean_name):
+            QMessageBox.warning(
+                self,
+                "Ungültiger Name",
+                "Bitte einen gültigen Ordnernamen ohne Sonderzeichen (/ \\ : * ? \" < > |) eingeben.",
+            )
+            return None
+
+        if clean_name == src.name:
+            return src
+
+        dest = src.parent / clean_name
+        if dest.exists():
+            QMessageBox.warning(
+                self,
+                "Name existiert bereits",
+                f"Ein Ordner oder eine Datei mit dem Namen '{clean_name}' existiert bereits.",
+            )
+            return None
+
+        try:
+            src.rename(dest)
+        except Exception as e:
+            QMessageBox.critical(self, "Fehler beim Umbenennen", f"Der Ordner konnte nicht umbenannt werden:\n{e}")
+            return None
+
+        self.refresh()
+        self.select_folder(dest)
+        self.folder_renamed.emit(src, dest)
+        self.folder_selected.emit(dest)
+        return dest
+
     def _on_context_menu(self, pos):
         """Right-click context menu on a folder."""
         idx = self.tree_view.indexAt(pos)
@@ -897,6 +977,7 @@ class CullingDirectoryTreeWidget(QWidget):
 
         act_open = menu.addAction("🔍 Diesen Ordner anzeigen")
         act_new_folder = menu.addAction("📁 Neuen Unterordner erstellen...")
+        act_rename_folder = menu.addAction("✏️ Ordner umbenennen... [F2]")
         if len(selected_folders) > 1:
             act_move_folder = menu.addAction(f"📂 {len(selected_folders)} ausgewählte Ordner verschieben nach...")
         else:
@@ -919,6 +1000,8 @@ class CullingDirectoryTreeWidget(QWidget):
             self.folder_selected.emit(folder_p)
         elif action == act_new_folder:
             self.create_new_folder(parent_folder=folder_p)
+        elif action == act_rename_folder:
+            self.rename_folder(source_folder=folder_p)
         elif action == act_move_folder:
             move_targets = selected_folders if len(selected_folders) > 1 else [folder_p]
             self.move_folders(source_folders=move_targets)

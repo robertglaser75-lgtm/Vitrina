@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.26] - 2026-12-01
+
+### Hinzugefügt
+- **Ordner direkt im Programm umbenennen (`culling_tree.py`):**
+  - `rename_folder()` ermöglicht das Umbenennen ausgewählter Ordner über den neuen Toolbar-Button `btn_rename_folder`, das Kontextmenü (*„Ordner umbenennen... [F2]“*) oder die Taste `F2` im Verzeichnisbaum (inkl. Namensvalidierung, Kollisionsprüfung, Tree-Refresh und `folder_renamed`-Signal).
+
 ## [0.34.25] - 2026-12-01
 
 ### Hinzugefügt
