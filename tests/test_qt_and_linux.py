@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.23")
+        self.assertEqual(__version__, "0.34.24")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2250,6 +2250,37 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertIsNotNone(created)
             self.assertTrue((root / "2026-12-Urlaub").is_dir())
             self.assertEqual(selected, [root / "2026-12-Urlaub"])
+            tree.close()
+
+    def test_culling_tree_move_folder(self):
+        from unittest.mock import patch
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            src = root / "Tag1"
+            target_parent = root / "2026-12"
+            src.mkdir()
+            target_parent.mkdir()
+            (src / "foto.jpg").write_bytes(b"img")
+
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root))
+            tree = CullingDirectoryTreeWidget(cfg)
+            moved_events: list[tuple[Path, Path]] = []
+            tree.folder_moved.connect(lambda o, n: moved_events.append((o, n)))
+
+            # Guard: cannot move into own subfolder
+            with patch("gui_qt.views.culling_tree.QMessageBox.warning") as mock_warn:
+                sub = src / "sub"
+                sub.mkdir()
+                self.assertIsNone(tree.move_folder(source_folder=src, target_parent=sub))
+                mock_warn.assert_called_once()
+
+            dest = tree.move_folder(source_folder=src, target_parent=target_parent)
+            self.assertEqual(dest, target_parent / "Tag1")
+            self.assertFalse(src.exists())
+            self.assertTrue((dest / "foto.jpg").is_file())
+            self.assertEqual(moved_events, [(src, dest)])
             tree.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

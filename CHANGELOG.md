@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.24] - 2026-12-01
+
+### Hinzugefügt
+- **Ordner verschieben in der Ordneransicht (`culling_tree.py`):**
+  - Über den neuen Toolbar-Button `btn_move_folder` sowie das Rechtsklick-Kontextmenü (*„Ordner verschieben nach...“*) können Ordner innerhalb der Verzeichnisstruktur verschoben werden (`move_folder()`).
+  - Schutzprüfungen verhindern das Verschieben des Einstiegspunkts, das Verschieben in sich selbst / eigene Unterordner sowie das Überschreiben gleichnamiger Zielordner. Nach dem Verschieben wird der Baum aktualisiert und der verschobene Ordner ausgewählt.
+
 ## [0.34.23] - 2026-12-01
 
 ### Hinzugefügt
