@@ -134,6 +134,14 @@ class CullingLeftNavigationDock(QWidget):
         enforce = bool(getattr(self.config, "enforce_sidebar_min_width", True))
         self.setMinimumWidth(100 if enforce else 48)
 
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        return QSize(self.minimumWidth(), hint.height())
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(max(280, self.expanded_width), hint.height())
+
     def _on_theme_changed(self, theme_name: str):
         """Updates strip and tab icons when theme switches."""
         self.btn_strip_expand.setIcon(get_expand_panel_icon(get_icon_color("accent"), 14))

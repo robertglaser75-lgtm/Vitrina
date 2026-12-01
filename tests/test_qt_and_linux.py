@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.16")
+        self.assertEqual(__version__, "0.34.17")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2192,9 +2192,10 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             QApplication.processEvents()
 
             # Smoothly resize narrower (<260px) and wider (>480px)
-            ct.splitter.setSizes([160, 500, 940])
+            self.assertLessEqual(ct.left_dock.minimumSizeHint().width(), 100)
+            ct.splitter.setSizes([140, 500, 960])
             QApplication.processEvents()
-            self.assertEqual(ct.left_dock.width(), 160)
+            self.assertEqual(ct.left_dock.width(), 140)
 
             ct.splitter.setSizes([540, 500, 560])
             QApplication.processEvents()

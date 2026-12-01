@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.17] - 2026-12-01
+
+### Behoben
+- **Stufenloses Resizing der linken Spalte via `minimumSizeHint()` (`culling_left_dock.py`):**
+  - `CullingLeftNavigationDock` überschreibt nun `minimumSizeHint()` (liefert `self.minimumWidth()` statt `258px` vom inneren `QTabWidget`) und `sizeHint()`, sodass `QSplitter` die linke Spalte mit der Maus wirklich stufenlos bis `100px` (bzw. `48px`) verkleinern und frei vergrößern kann.
+
 ## [0.34.16] - 2026-12-01
 
 ### Behoben
