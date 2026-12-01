@@ -6,10 +6,13 @@ from typing import List, Optional
 from PIL import Image
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QKeyEvent, QPainter, QPixmap, QResizeEvent, QWheelEvent
+from PySide6.QtGui import (
+    QColor, QFont, QImage, QImageReader, QKeyEvent, QKeySequence,
+    QPainter, QPixmap, QResizeEvent, QShortcut, QWheelEvent
+)
 from PySide6.QtWidgets import (
-    QCheckBox, QFrame, QHBoxLayout, QLabel,
-    QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+    QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
+    QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QTextEdit, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig
@@ -175,6 +178,31 @@ class MediaSingleView(QWidget):
         bottom_layout.addWidget(self.lbl_hint)
 
         main_layout.addWidget(bottom_bar)
+
+        self._shortcut_prev = QShortcut(QKeySequence(Qt.Key.Key_Left), self)
+        self._shortcut_prev.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._shortcut_prev.activated.connect(self._on_shortcut_prev)
+        self._shortcut_next = QShortcut(QKeySequence(Qt.Key.Key_Right), self)
+        self._shortcut_next.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._shortcut_next.activated.connect(self._on_shortcut_next)
+
+    def _can_handle_nav_shortcut(self) -> bool:
+        if not self.isVisible() or not self.items:
+            return False
+        fw = QApplication.focusWidget()
+        if isinstance(fw, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)):
+            return False
+        if isinstance(fw, QComboBox) and fw.view() and fw.view().isVisible():
+            return False
+        return True
+
+    def _on_shortcut_prev(self):
+        if self._can_handle_nav_shortcut():
+            self._prev_item()
+
+    def _on_shortcut_next(self):
+        if self._can_handle_nav_shortcut():
+            self._next_item()
 
     def set_items(self, items: List[ScanItem], current_item: Optional[ScanItem] = None):
         self.items = list(items) if items else []

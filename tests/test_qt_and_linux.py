@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.29")
+        self.assertEqual(__version__, "0.34.30")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2379,6 +2379,34 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 pane.tree_widget.merge_requested.emit([sub], root / "Archiv")
                 mock_merge.assert_called_once()
             pane.close()
+
+    def test_single_view_arrow_shortcuts_work_when_child_has_focus(self):
+        from datetime import datetime
+        from core.exif_reader import MediaMetadata
+        from core.importer import ScanItem
+        from gui_qt.views.single_view import MediaSingleView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p1 = Path(tmpdir) / "a.jpg"
+            p2 = Path(tmpdir) / "b.jpg"
+            p1.write_bytes(b"a")
+            p2.write_bytes(b"b")
+            m1 = MediaMetadata(file_path=p1, orig_name="a.jpg", extension=".jpg", file_size=1, date_taken=datetime.now(), date_source="FS")
+            m2 = MediaMetadata(file_path=p2, orig_name="b.jpg", extension=".jpg", file_size=1, date_taken=datetime.now(), date_source="FS")
+
+            sv = MediaSingleView(AppConfig())
+            it1 = ScanItem(source_path=p1, metadata=m1, target_path=p1, is_duplicate=False, file_hash="h1", status="Neu")
+            it2 = ScanItem(source_path=p2, metadata=m2, target_path=p2, is_duplicate=False, file_hash="h2", status="Neu")
+            sv.set_items([it1, it2])
+            sv.show()
+            QApplication.processEvents()
+            self.assertEqual(sv.current_idx, 0)
+
+            sv._on_shortcut_next()
+            self.assertEqual(sv.current_idx, 1)
+            sv._on_shortcut_prev()
+            self.assertEqual(sv.current_idx, 0)
+            sv.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

@@ -803,6 +803,40 @@ class CullingTabView(QWidget):
 
         main_layout.addWidget(self.splitter)
         self._set_photo_actions_enabled(False)
+        self._setup_nav_shortcuts()
+
+    def _setup_nav_shortcuts(self):
+        """Registers window-level arrow key shortcuts so photo switching works regardless of child focus."""
+        from PySide6.QtGui import QKeySequence, QShortcut
+
+        self._sc_nav_prev = QShortcut(QKeySequence(Qt.Key.Key_Left), self)
+        self._sc_nav_prev.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._sc_nav_prev.activated.connect(self._on_shortcut_prev)
+
+        self._sc_nav_next = QShortcut(QKeySequence(Qt.Key.Key_Right), self)
+        self._sc_nav_next.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._sc_nav_next.activated.connect(self._on_shortcut_next)
+
+    def _can_handle_nav_shortcut(self) -> bool:
+        from PySide6.QtWidgets import (
+            QAbstractSpinBox, QApplication, QLineEdit, QPlainTextEdit, QTextEdit, QTreeView
+        )
+        if not self.isVisible() or not self.filtered_items:
+            return False
+        fw = QApplication.focusWidget()
+        if isinstance(fw, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox, QTreeView)):
+            return False
+        if isinstance(fw, QComboBox) and fw.view() and fw.view().isVisible():
+            return False
+        return True
+
+    def _on_shortcut_prev(self):
+        if self._can_handle_nav_shortcut():
+            self._prev_item()
+
+    def _on_shortcut_next(self):
+        if self._can_handle_nav_shortcut():
+            self._next_item()
 
     def showEvent(self, event):
         super().showEvent(event)
