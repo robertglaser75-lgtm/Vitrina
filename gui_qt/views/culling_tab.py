@@ -791,6 +791,7 @@ class CullingTabView(QWidget):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 0)
         self.splitter.setStretchFactor(2, 1)
+        self._initial_splitter_applied: bool = False
 
         main_layout.addWidget(self.splitter)
         self._set_photo_actions_enabled(False)
@@ -798,7 +799,30 @@ class CullingTabView(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self._sync_sidebar_min_width()
-        QTimer.singleShot(0, self._sync_sidebar_min_width)
+        if not self._initial_splitter_applied:
+            QTimer.singleShot(0, self._apply_initial_splitter_sizes)
+        else:
+            QTimer.singleShot(0, self._sync_sidebar_min_width)
+
+    def _apply_initial_splitter_sizes(self):
+        """Applies saved or default splitter sizes once the widget has real geometry."""
+        self._sync_sidebar_min_width()
+        if self._initial_splitter_applied or not hasattr(self, "splitter") or self.splitter.width() < 300:
+            return
+        self._initial_splitter_applied = True
+        total_w = self.splitter.width()
+        mid_min = self.sidebar_scroll.minimumWidth()
+        if getattr(self.config, "culling_splitter_sizes", None) and len(self.config.culling_splitter_sizes) == 3:
+            sizes = list(self.config.culling_splitter_sizes)
+            sizes[0] = max(self.left_dock.minimumWidth(), sizes[0])
+            sizes[1] = max(mid_min, sizes[1])
+            sizes[2] = max(200, total_w - sizes[0] - sizes[1])
+            self.splitter.setSizes(sizes)
+        else:
+            left_w = 280
+            mid_w = max(320, mid_min)
+            right_w = max(200, total_w - left_w - mid_w)
+            self.splitter.setSizes([left_w, mid_w, right_w])
 
     def _sync_sidebar_min_width(self):
         """Enforces or relaxes minimum sidebar widths according to config.enforce_sidebar_min_width."""
