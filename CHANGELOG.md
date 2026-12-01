@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.22] - 2026-12-01
+
+### Behoben
+- **Ursache für blockierte Ordnerspalte behoben (`culling_tab.py`):**
+  - Die obere Canvas-Leiste (`top_strip` mit langem Dateipfad `lbl_canvas_path` und EXIF-Metadaten `lbl_canvas_meta`) hatte nach dem Laden eines Fotos eine `minimumSizeHint().width()` von über `1150px` erzeugt, wodurch `workspace_container` die gesamte Fensterbreite beanspruchte und die Ordnerspalte (`left_dock`) auf `100px` nach links gedrückt sowie das Ziehen der Trennlinie nach rechts komplett blockiert wurde.
+  - `top_strip`, `lbl_canvas_path` und `lbl_canvas_meta` nutzen nun `setMinimumWidth(0)` und `QSizePolicy.Policy.Ignored` (bei `workspace_container.setMinimumWidth(240)`), sodass die Trennlinie zwischen Ordnerspalte und Funktionen nun in beide Richtungen frei und stufenlos verschiebbar ist.
+
 ## [0.34.21] - 2026-12-01
 
 ### Behoben

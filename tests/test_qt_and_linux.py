@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.21")
+        self.assertEqual(__version__, "0.34.22")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2189,6 +2189,13 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             ct = CullingTabView(cfg)
             ct.resize(1600, 900)
             ct.show()
+            QApplication.processEvents()
+
+            # Long path/meta in canvas top_strip must not block left_dock from widening
+            ct.lbl_canvas_path.setText("\\\\192.168.1.20\\Daten\\Fotos\\2026\\2026-12-01\\sehr_langer_unterordner_name\\bild.orf")
+            ct.lbl_canvas_path.setVisible(True)
+            ct.lbl_canvas_meta.setText("OM-1 • M.Zuiko 12-40mm F2.8 PRO • f/2.8 | 1/250s | ISO 200 | 14mm")
+            ct.lbl_canvas_meta.setVisible(True)
             QApplication.processEvents()
 
             # Smoothly resize narrower (<260px) and wider (>480px)

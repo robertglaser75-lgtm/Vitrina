@@ -714,6 +714,7 @@ class CullingTabView(QWidget):
         # RIGHT WORKSPACE: Maximal Height Canvas & Optional Filmstrip
         # -------------------------------------------------------------
         workspace_container = QWidget()
+        workspace_container.setMinimumWidth(240)
         workspace_layout = QVBoxLayout(workspace_container)
         workspace_layout.setContentsMargins(0, 0, 0, 0)
         workspace_layout.setSpacing(2)
@@ -721,16 +722,21 @@ class CullingTabView(QWidget):
         # Minimal Top Toolbar on the image canvas (Filmstrip Toggle & Photo Details)
         top_strip = QFrame()
         top_strip.setObjectName("cullingCanvasTopStrip")
+        top_strip.setMinimumWidth(0)
+        top_strip.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         strip_layout = QHBoxLayout(top_strip)
         strip_layout.setContentsMargins(4, 2, 4, 2)
         strip_layout.setSpacing(8)
 
         self.lbl_canvas_name = QLabel("Kein Foto ausgewählt")
         self.lbl_canvas_name.setStyleSheet("color: #64748b; font-weight: 500; font-size: 11px;")
+        self.lbl_canvas_name.setMinimumWidth(0)
         strip_layout.addWidget(self.lbl_canvas_name)
 
         self.lbl_canvas_path = QLabel("")
         self.lbl_canvas_path.setObjectName("cullingCanvasPathBadge")
+        self.lbl_canvas_path.setMinimumWidth(0)
+        self.lbl_canvas_path.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lbl_canvas_path.setVisible(False)
         strip_layout.addWidget(self.lbl_canvas_path)
 
@@ -741,6 +747,8 @@ class CullingTabView(QWidget):
 
         self.lbl_canvas_meta = QLabel("")
         self.lbl_canvas_meta.setStyleSheet("color: #64748b; font-size: 11px;")
+        self.lbl_canvas_meta.setMinimumWidth(0)
+        self.lbl_canvas_meta.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lbl_canvas_meta.setVisible(False)
         strip_layout.addWidget(self.lbl_canvas_meta)
 
