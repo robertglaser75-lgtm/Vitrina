@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.28")
+        self.assertEqual(__version__, "0.34.29")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2372,6 +2372,12 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             pane.edit_address.returnPressed.emit()
             self.assertEqual(pane.current_folder, sub)
             self.assertEqual(pane.edit_address.text(), str(sub))
+
+            # 3. TransferPaneWidget connects tree_widget.merge_requested
+            from unittest.mock import patch
+            with patch("gui_qt.dialogs.merge_folders_dialog.execute_merge_folders_dialog") as mock_merge:
+                pane.tree_widget.merge_requested.emit([sub], root / "Archiv")
+                mock_merge.assert_called_once()
             pane.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

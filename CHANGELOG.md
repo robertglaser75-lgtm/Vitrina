@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.29] - 2026-12-01
+
+### Behoben
+- **Ordner zusammenführen in *3. Sichern & Archivieren* (`merge_folders_dialog.py`, `transfer_tab.py`, `culling_tab.py`):**
+  - Gemeinsame Hilfsfunktion `execute_merge_folders_dialog()` extrahiert und `tree_widget.merge_requested` in `TransferPaneWidget` verbunden, sodass das Zusammenführen von Ordnern über das Verzeichnisbaum-Kontextmenü nun auch in Tab 3 (Quelle & Ziel) funktioniert.
+
 ## [0.34.28] - 2026-12-01
 
 ### Hinzugefügt

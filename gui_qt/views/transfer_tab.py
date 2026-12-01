@@ -378,6 +378,7 @@ class TransferPaneWidget(QWidget):
         self.tree_widget.setMinimumWidth(120)
         self.tree_widget.folder_selected.connect(self.load_folder)
         self.tree_widget.root_changed.connect(self._on_tree_root_changed)
+        self.tree_widget.merge_requested.connect(self._open_merge_folders_dialog)
         self.tree_widget.root_changed.connect(self._update_entry_point_tooltip)
         self._update_entry_point_tooltip(self.tree_widget.root_path)
         self.tree_widget.collapse_panel_requested.connect(self._toggle_tree_visibility)
@@ -981,6 +982,23 @@ class TransferPaneWidget(QWidget):
 
         self.refresh()
         self.folder_changed.emit(str(self.current_folder))
+
+    def _open_merge_folders_dialog(
+        self,
+        source_folders: Optional[List[Path]] = None,
+        target_folder: Optional[Path] = None,
+    ):
+        """Opens MergeFoldersDialog for this Transfer pane's directory tree."""
+        from gui_qt.dialogs.merge_folders_dialog import execute_merge_folders_dialog
+
+        execute_merge_folders_dialog(
+            parent=self,
+            source_folders=source_folders,
+            target_folder=target_folder,
+            current_folder=self.current_folder,
+            tree_widget=self.tree_widget,
+            on_merged=self.load_folder,
+        )
 
     def _update_address_completions(self, text: str):
         """Populates directory autocomplete suggestions for the typed path."""

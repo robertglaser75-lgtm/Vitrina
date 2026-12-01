@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QListWidget, QMessageBox, QPushButton, QVBoxLayout
 )
 
-from gui_qt.models.culling_model import _collect_merge_media_files
+from gui_qt.models.culling_model import _collect_merge_media_files, merge_folders_images
 
 
 class MergeFoldersDialog(QDialog):
@@ -217,3 +217,61 @@ class MergeFoldersDialog(QDialog):
     @property
     def remove_empty_sources(self) -> bool:
         return self.chk_cleanup.isChecked()
+
+
+def execute_merge_folders_dialog(
+    parent,
+    source_folders: Optional[List[Path]] = None,
+    target_folder: Optional[Path] = None,
+    current_folder: Optional[Path] = None,
+    tree_widget=None,
+    on_merged=None,
+) -> Optional[Path]:
+    """Opens MergeFoldersDialog, executes the merge, refreshes tree_widget, and invokes on_merged(dest)."""
+    if source_folders is None and current_folder:
+        subdirs = sorted(
+            [p for p in current_folder.iterdir() if p.is_dir() and not p.name.startswith(".")],
+            key=lambda p: p.name.lower(),
+        ) if current_folder.exists() else []
+        if subdirs:
+            source_folders = subdirs
+            target_folder = target_folder or current_folder
+        else:
+            source_folders = [current_folder]
+            target_folder = target_folder or current_folder.parent
+
+    dlg = MergeFoldersDialog(
+        source_folders=source_folders,
+        target_folder=target_folder,
+        parent=parent,
+    )
+    if dlg.exec() != MergeFoldersDialog.DialogCode.Accepted:
+        return None
+
+    dest = dlg.target_folder
+    if not dest:
+        return None
+
+    count, renamed, errors = merge_folders_images(
+        source_folders=dlg.source_folders,
+        target_folder=dest,
+        move_files=dlg.move_files,
+        include_subfolders=dlg.include_subfolders,
+        remove_empty_sources=dlg.remove_empty_sources,
+    )
+
+    verb = "verschoben" if dlg.move_files else "kopiert"
+    msg = f"{count} Mediendatei(en) erfolgreich nach\n{dest}\n{verb}."
+    if renamed:
+        msg += f"\n\n{renamed} Datei(en) wegen Namensgleichheit automatisch umbenannt."
+    if errors:
+        msg += f"\n\nFehler ({len(errors)}):\n" + "\n".join(errors[:5])
+        QMessageBox.warning(parent, "Ordner zusammenführen", msg)
+    else:
+        QMessageBox.information(parent, "Ordner zusammenführen", msg)
+
+    if tree_widget is not None:
+        tree_widget.refresh()
+    if dest.exists() and on_merged is not None:
+        on_merged(dest)
+    return dest
