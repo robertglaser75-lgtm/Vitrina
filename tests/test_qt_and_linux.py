@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.27")
+        self.assertEqual(__version__, "0.34.28")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2360,8 +2360,14 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(reloaded.default_file_pattern, "{DD}_{orig_name}")
             self.assertEqual(reloaded.default_folder_pattern, "{YYYY}")
 
-            # 2. TransferPaneWidget editable address bar navigates on Enter
+            # 2. TransferPaneWidget editable address bar navigates on Enter & suggests completions
             pane = TransferPaneWidget("Quelle", True, reloaded)
+            (root / "Archiv" / "2025").mkdir()
+            pane._update_address_completions(str(root / "Archiv" / "20"))
+            suggestions = pane._address_completer_model.stringList()
+            self.assertIn(str(root / "Archiv" / "2026"), suggestions)
+            self.assertIn(str(root / "Archiv" / "2025"), suggestions)
+
             pane.edit_address.setText(str(sub))
             pane.edit_address.returnPressed.emit()
             self.assertEqual(pane.current_folder, sub)

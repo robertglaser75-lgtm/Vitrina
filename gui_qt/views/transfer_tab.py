@@ -21,10 +21,10 @@ import os
 from pathlib import Path
 from typing import Counter as CounterType, Dict, List, Optional, Set, Tuple, Union
 
-from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize, QStringListModel, QThreadPool, QTimer
 from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+    QApplication, QButtonGroup, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFileDialog,
     QFrame, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
     QProgressBar, QPushButton, QSizePolicy, QSplitter, QStackedWidget,
@@ -280,6 +280,12 @@ class TransferPaneWidget(QWidget):
         self.edit_address.setPlaceholderText("Ordnerpfad eingeben und Enter drücken...")
         self.edit_address.setToolTip("Aktueller Ordnerpfad (zum Öffnen Pfad eingeben und Enter drücken)")
         self.edit_address.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 600;")
+        self._address_completer_model = QStringListModel(self)
+        self._address_completer = QCompleter(self._address_completer_model, self)
+        self._address_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._address_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        self.edit_address.setCompleter(self._address_completer)
+        self.edit_address.textEdited.connect(self._update_address_completions)
         self.edit_address.returnPressed.connect(self._on_address_entered)
         f_card_layout.addWidget(self.edit_address, stretch=1)
 
@@ -975,6 +981,43 @@ class TransferPaneWidget(QWidget):
 
         self.refresh()
         self.folder_changed.emit(str(self.current_folder))
+
+    def _update_address_completions(self, text: str):
+        """Populates directory autocomplete suggestions for the typed path."""
+        raw = text.strip().strip('"')
+        if not raw:
+            self._address_completer_model.setStringList([])
+            return
+
+        try:
+            if raw.endswith(("/", "\\")):
+                base_dir = Path(raw)
+                prefix = ""
+            else:
+                p = Path(raw)
+                base_dir = p.parent
+                prefix = p.name.lower()
+
+            if not base_dir.exists() or not base_dir.is_dir():
+                self._address_completer_model.setStringList([])
+                return
+
+            matches: List[str] = []
+            with os.scandir(base_dir) as it:
+                for entry in it:
+                    if entry.name.startswith("."):
+                        continue
+                    try:
+                        if not entry.is_dir():
+                            continue
+                    except OSError:
+                        continue
+                    if not prefix or entry.name.lower().startswith(prefix):
+                        matches.append(str(base_dir / entry.name))
+            matches.sort(key=str.lower)
+            self._address_completer_model.setStringList(matches[:60])
+        except OSError:
+            self._address_completer_model.setStringList([])
 
     def _on_address_entered(self):
         """Navigates to the folder path typed into the editable address bar."""

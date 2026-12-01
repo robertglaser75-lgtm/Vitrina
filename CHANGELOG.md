@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.28] - 2026-12-01
+
+### Hinzugefügt
+- **Pfad-Autovervollständigung in der Adresszeile (`transfer_tab.py`):**
+  - `edit_address` besitzt nun einen `QCompleter` mit dynamischer Verzeichnis-Vervollständigung (`_update_address_completions()`), der beim Tippen passende Unterordner als Dropdown-Vorschläge anzeigt.
+
 ## [0.34.27] - 2026-12-01
 
 ### Hinzugefügt
