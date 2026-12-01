@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.18")
+        self.assertEqual(__version__, "0.34.19")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2202,6 +2202,32 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(ct.left_dock.width(), 540)
             self.assertEqual(ct.splitter.handleWidth(), 7)
             ct.close()
+
+    def test_culling_tree_ordner_column_smooth_resizing(self):
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            tree = CullingDirectoryTreeWidget(cfg)
+            tree.resize(300, 400)
+            tree.show()
+            QApplication.processEvents()
+
+            # Simulate user resizing column 0 ("Ordner") freely beyond viewport width and narrower
+            tree.tree_view.header().resizeSection(0, 260)
+            QApplication.processEvents()
+            self.assertEqual(tree.tree_view.columnWidth(0), 260)
+            self.assertTrue(tree._user_resized_cols)
+
+            # Preserved across widget resize
+            tree.resize(320, 400)
+            QApplication.processEvents()
+            self.assertEqual(tree.tree_view.columnWidth(0), 260)
+
+            tree.tree_view.header().resizeSection(0, 90)
+            QApplication.processEvents()
+            self.assertEqual(tree.tree_view.columnWidth(0), 90)
+            tree.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

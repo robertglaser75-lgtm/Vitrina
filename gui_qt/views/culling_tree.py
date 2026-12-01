@@ -71,6 +71,8 @@ class CullingDirectoryTreeWidget(QWidget):
         self.show_change_root_btn = show_change_root_btn
         self.root_path: Optional[Path] = None
         self._sort_descending: bool = getattr(self.config, "tree_sort_descending", False)
+        self._programmatic_col_resize: bool = False
+        self._user_resized_cols: bool = False
         CullingDirectoryTreeWidget._instances.add(self)
         self._init_ui()
         self._init_default_root()
@@ -188,9 +190,9 @@ class CullingDirectoryTreeWidget(QWidget):
         # Connect collapse button now that tree_view exists
         self.btn_collapse_all.clicked.connect(self.tree_view.collapseAll)
 
-        self.tree_view.setHeader(PairedHeaderView(Qt.Orientation.Horizontal, self.tree_view))
         header = self.tree_view.header()
         header.setStretchLastSection(False)
+        header.setMinimumSectionSize(28)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
@@ -199,6 +201,7 @@ class CullingDirectoryTreeWidget(QWidget):
         self.tree_view.setColumnWidth(2, 44)
         self.tree_view.setColumnWidth(3, 44)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.sectionResized.connect(self._on_header_section_resized)
         header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         header.customContextMenuRequested.connect(lambda pos: self._show_columns_menu(header.mapToGlobal(pos)))
         self._apply_column_visibility()
@@ -283,7 +286,31 @@ class CullingDirectoryTreeWidget(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._recalculate_column_widths()
+        if self._user_resized_cols:
+            self._update_horizontal_scrollbar_policy()
+        else:
+            self._recalculate_column_widths()
+
+    def _on_header_section_resized(self, logical_index: int, old_size: int, new_size: int):
+        if self._programmatic_col_resize:
+            return
+        self._user_resized_cols = True
+        self._update_horizontal_scrollbar_policy()
+
+    def _update_horizontal_scrollbar_policy(self):
+        available_w = self.tree_view.viewport().width()
+        if available_w <= 0:
+            return
+        total_w = sum(
+            self.tree_view.columnWidth(c)
+            for c in range(4)
+            if not self.tree_view.isColumnHidden(c)
+        )
+        self.tree_view.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            if total_w > available_w
+            else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
 
     def _apply_column_visibility(self):
         """Applies persisted column visibility flags for Bilder, RAW, and JPG."""
@@ -302,30 +329,34 @@ class CullingDirectoryTreeWidget(QWidget):
         if not visible_cols:
             return
 
-        total_min = sum(self.MIN_COL_WIDTHS[c] for c in visible_cols)
-        if available_w <= total_min:
-            self.tree_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-            for col in visible_cols:
-                self.tree_view.setColumnWidth(col, self.MIN_COL_WIDTHS[col])
-            return
+        self._programmatic_col_resize = True
+        try:
+            total_min = sum(self.MIN_COL_WIDTHS[c] for c in visible_cols)
+            if available_w <= total_min:
+                self.tree_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                for col in visible_cols:
+                    self.tree_view.setColumnWidth(col, self.MIN_COL_WIDTHS[col])
+                return
 
-        self.tree_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        extra = available_w - total_min
-        count_cols = [c for c in visible_cols if c != 0]
+            self.tree_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            extra = available_w - total_min
+            count_cols = [c for c in visible_cols if c != 0]
 
-        count_widths: Dict[int, int] = {}
-        used_count_total = 0
-        for c in count_cols:
-            bonus = min(14, extra // max(1, len(count_cols) * 3))
-            w = self.MIN_COL_WIDTHS[c] + bonus
-            count_widths[c] = w
-            used_count_total += w
+            count_widths: Dict[int, int] = {}
+            used_count_total = 0
+            for c in count_cols:
+                bonus = min(14, extra // max(1, len(count_cols) * 3))
+                w = self.MIN_COL_WIDTHS[c] + bonus
+                count_widths[c] = w
+                used_count_total += w
 
-        if 0 in visible_cols:
-            col0_w = max(self.MIN_COL_WIDTHS[0], available_w - used_count_total)
-            self.tree_view.setColumnWidth(0, col0_w)
-        for c, w in count_widths.items():
-            self.tree_view.setColumnWidth(c, w)
+            if 0 in visible_cols:
+                col0_w = max(self.MIN_COL_WIDTHS[0], available_w - used_count_total)
+                self.tree_view.setColumnWidth(0, col0_w)
+            for c, w in count_widths.items():
+                self.tree_view.setColumnWidth(c, w)
+        finally:
+            self._programmatic_col_resize = False
 
     def set_column_visibility(self, col_idx: int, visible: bool):
         """Shows or hides a count column (1=Bilder, 2=RAW, 3=JPG), syncs all trees, and saves config."""

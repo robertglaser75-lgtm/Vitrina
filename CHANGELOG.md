@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.19] - 2026-12-01
+
+### Behoben
+- **Stufenlose Breitenanpassung der „Ordner“-Spalte im Verzeichnisbaum (`culling_tree.py`):**
+  - `PairedHeaderView` (Zero-Sum-Resizing gegen die schmale `Bilder`-Spalte) wurde im Verzeichnisbaum durch den Standard-`QHeaderView` ersetzt, sodass sich die `Ordner`-Spalte nun stufenlos beliebig schmal oder breit ziehen lässt (mit automatischem horizontalen Scrollbalken bei Überbreite).
+  - Manuelle Spaltenbreiten (`_user_resized_cols`) bleiben bei `resizeEvent` erhalten statt durch `_recalculate_column_widths()` überschrieben zu werden.
+
 ## [0.34.18] - 2026-12-01
 
 ### Behoben
