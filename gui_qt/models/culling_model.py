@@ -449,3 +449,130 @@ def execute_reject_action(items: List[CullingItem], action: str = "move_folder",
         return count, msg
 
     return 0, "Unbekannte Aktion."
+
+
+MERGE_MEDIA_EXTENSIONS = {
+    ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp",
+    ".mp4", ".mov", ".mts", ".m2ts", ".avi", ".mkv", ".m4v",
+} | RAW_EXTENSIONS
+
+
+def _unique_target_path(target_dir: Path, filename: str) -> Tuple[Path, bool]:
+    """Returns a non-colliding path inside target_dir and whether it was renamed."""
+    candidate = target_dir / filename
+    if not candidate.exists():
+        return candidate, False
+    stem = Path(filename).stem
+    suffix = Path(filename).suffix
+    idx = 1
+    while True:
+        cand = target_dir / f"{stem}_{idx}{suffix}"
+        if not cand.exists():
+            return cand, True
+        idx += 1
+
+
+def _collect_merge_media_files(source_folders: List[Path], target_dir: Path, include_subfolders: bool) -> List[Path]:
+    """Collects media files from source_folders while excluding files already directly in target_dir."""
+    media_files: List[Path] = []
+    seen: Set[Path] = set()
+    target_res = target_dir.resolve()
+
+    for src in source_folders:
+        if not src or not src.exists() or not src.is_dir():
+            continue
+        if include_subfolders:
+            for root, _, files in os.walk(src):
+                root_p = Path(root)
+                if root_p.resolve() == target_res:
+                    continue
+                for fname in sorted(files):
+                    fp = root_p / fname
+                    if fp.suffix.lower() in MERGE_MEDIA_EXTENSIONS:
+                        fp_res = fp.resolve()
+                        if fp_res not in seen:
+                            seen.add(fp_res)
+                            media_files.append(fp)
+        else:
+            if src.resolve() == target_res:
+                continue
+            try:
+                entries = sorted(src.iterdir(), key=lambda p: p.name.lower())
+            except OSError:
+                continue
+            for fp in entries:
+                if fp.is_file() and fp.suffix.lower() in MERGE_MEDIA_EXTENSIONS:
+                    fp_res = fp.resolve()
+                    if fp_res not in seen:
+                        seen.add(fp_res)
+                        media_files.append(fp)
+    return media_files
+
+
+def merge_folders_images(
+    source_folders: List[Path],
+    target_folder: Path,
+    move_files: bool = True,
+    include_subfolders: bool = False,
+    remove_empty_sources: bool = True,
+) -> Tuple[int, int, List[str]]:
+    """Merges media files (and XMP sidecars) from multiple source folders into target_folder.
+
+    Returns (transferred_media_count, renamed_count, errors).
+    """
+    if not target_folder:
+        return 0, 0, ["Kein Zielordner angegeben."]
+
+    target_folder.mkdir(parents=True, exist_ok=True)
+    target_res = target_folder.resolve()
+    media_files = _collect_merge_media_files(source_folders, target_folder, include_subfolders)
+
+    transferred = 0
+    renamed = 0
+    errors: List[str] = []
+
+    for src_file in media_files:
+        dest_file, was_renamed = _unique_target_path(target_folder, src_file.name)
+        if was_renamed:
+            renamed += 1
+        try:
+            if move_files:
+                shutil.move(str(src_file), str(dest_file))
+            else:
+                shutil.copy2(str(src_file), str(dest_file))
+            transferred += 1
+
+            # Transfer associated XMP sidecars (<file>.xmp and <stem>.xmp)
+            for sc_src, sc_name in (
+                (src_file.with_name(f"{src_file.name}.xmp"), f"{dest_file.name}.xmp"),
+                (src_file.with_suffix(".xmp"), f"{dest_file.stem}.xmp"),
+            ):
+                if sc_src.exists() and sc_src.is_file():
+                    sc_dest, _ = _unique_target_path(target_folder, sc_name)
+                    if move_files:
+                        shutil.move(str(sc_src), str(sc_dest))
+                    else:
+                        shutil.copy2(str(sc_src), str(sc_dest))
+        except Exception as e:
+            errors.append(f"{src_file.name}: {e}")
+
+    if move_files and remove_empty_sources:
+        for src in source_folders:
+            if not src.exists() or src.resolve() == target_res:
+                continue
+            if include_subfolders:
+                for root, _, _ in os.walk(src, topdown=False):
+                    rp = Path(root)
+                    if rp.resolve() == target_res:
+                        continue
+                    try:
+                        rp.rmdir()
+                    except OSError:
+                        pass
+            else:
+                try:
+                    src.rmdir()
+                except OSError:
+                    pass
+
+    return transferred, renamed, errors

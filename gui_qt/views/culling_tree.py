@@ -18,7 +18,7 @@ import weakref
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal, QUrl
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
     QMenu, QPushButton, QSizePolicy, QTreeView, QVBoxLayout, QWidget
 )
 
@@ -42,6 +42,7 @@ class CullingDirectoryTreeWidget(QWidget):
     folder_selected = Signal(Path)
     root_changed = Signal(Path)
     collapse_panel_requested = Signal()
+    merge_requested = Signal(list, object)  # (source_folders: List[Path], target_folder: Optional[Path])
 
     _instances: "weakref.WeakSet[CullingDirectoryTreeWidget]" = weakref.WeakSet()
     MIN_COL_WIDTHS: Dict[int, int] = {
@@ -178,6 +179,7 @@ class CullingDirectoryTreeWidget(QWidget):
         self.tree_view.setUniformRowHeights(True)
         self.tree_view.setAnimated(True)
         self.tree_view.setSortingEnabled(False)
+        self.tree_view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree_view.customContextMenuRequested.connect(self._on_context_menu)
         self.tree_view.expanded.connect(self._on_node_expanded)
@@ -668,8 +670,28 @@ class CullingDirectoryTreeWidget(QWidget):
 
         menu = QMenu(self)
 
+        selected_folders: List[Path] = []
+        sel_model = self.tree_view.selectionModel()
+        if sel_model:
+            for sel_idx in sel_model.selectedRows(0):
+                sel_item = self.model.itemFromIndex(sel_idx)
+                if sel_item:
+                    s_str = sel_item.data(Qt.ItemDataRole.UserRole)
+                    if s_str:
+                        sp = Path(s_str)
+                        if sp not in selected_folders:
+                            selected_folders.append(sp)
+
         act_open = menu.addAction("🔍 Diesen Ordner anzeigen")
         act_set_root = menu.addAction("📂 Als neuen Einstiegspunkt setzen")
+        menu.addSeparator()
+        act_merge_selected = None
+        if len(selected_folders) > 1:
+            act_merge_selected = menu.addAction(f"📦 {len(selected_folders)} ausgewählte Ordner zusammenführen...")
+        act_merge_subdirs = menu.addAction("📦 Unterordner hierher zusammenführen...")
+        act_merge_to_parent = None
+        if folder_p.parent and folder_p.parent != folder_p:
+            act_merge_to_parent = menu.addAction("⬆️ In übergeordneten Ordner überführen...")
         menu.addSeparator()
         act_explorer = menu.addAction("📁 Im Datei-Manager öffnen")
         act_refresh_node = menu.addAction("🔄 Diesen Ordner neu einlesen")
@@ -679,6 +701,17 @@ class CullingDirectoryTreeWidget(QWidget):
             self.folder_selected.emit(folder_p)
         elif action == act_set_root:
             self.set_root_folder(folder_p)
+        elif act_merge_selected and action == act_merge_selected:
+            common_parent = folder_p.parent if all(p.parent == folder_p.parent for p in selected_folders) else None
+            self.merge_requested.emit(selected_folders, common_parent)
+        elif action == act_merge_subdirs:
+            subdirs = sorted(
+                [p for p in folder_p.iterdir() if p.is_dir() and not p.name.startswith(".")],
+                key=lambda p: p.name.lower(),
+            ) if folder_p.exists() else []
+            self.merge_requested.emit(subdirs, folder_p)
+        elif act_merge_to_parent and action == act_merge_to_parent:
+            self.merge_requested.emit([folder_p], folder_p.parent)
         elif action == act_explorer:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder_p)))
         elif action == act_refresh_node:

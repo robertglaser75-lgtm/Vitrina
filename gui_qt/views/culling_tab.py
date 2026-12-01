@@ -30,7 +30,7 @@ from core.xmp_sync import sync_pair_xmp
 from gui_qt.key_navigation import (
     DEFAULT_NAVIGATION_SCHEME, get_nav_hint, get_nav_labels, is_nav_next, is_nav_prev
 )
-from gui_qt.models.culling_model import CullingItem, execute_reject_action, scan_culling_folder
+from gui_qt.models.culling_model import CullingItem, execute_reject_action, merge_folders_images, scan_culling_folder
 from gui_qt.styles.icons import (
     get_camera_icon, get_check_all_icon, get_clear_icon, get_collapse_panel_icon,
     get_expand_panel_icon, get_filmstrip_icon, get_filter_icon, get_folder_icon,
@@ -375,6 +375,7 @@ class CullingTabView(QWidget):
         self.left_dock.folder_selected.connect(self._on_tree_folder_selected)
         self.left_dock.filter_changed.connect(self._on_filter_changed)
         self.left_dock.tree_view.root_changed.connect(self._on_tree_root_changed)
+        self.left_dock.tree_view.merge_requested.connect(self._open_merge_folders_dialog)
         self.splitter.addWidget(self.left_dock)
         self.dir_tree = self.left_dock.tree_view
 
@@ -405,6 +406,15 @@ class CullingTabView(QWidget):
         lbl_sec_folder.setObjectName("sectionSubTitle")
         lbl_sec_folder.setStyleSheet("font-size: 10px; font-weight: bold;")
         folder_head.addWidget(lbl_sec_folder, stretch=1)
+
+        self.btn_merge_folders = QPushButton()
+        self.btn_merge_folders.setObjectName("compactToolBtn")
+        self.btn_merge_folders.setIcon(get_folder_icon(size=13))
+        self.btn_merge_folders.setIconSize(QSize(13, 13))
+        self.btn_merge_folders.setFixedSize(24, 22)
+        self.btn_merge_folders.setToolTip("Bilder aus mehreren Ordnern zusammenführen (z. B. Tage → Monat)")
+        self.btn_merge_folders.clicked.connect(lambda: self._open_merge_folders_dialog())
+        folder_head.addWidget(self.btn_merge_folders)
 
         self.btn_refresh = QPushButton()
         self.btn_refresh.setObjectName("compactToolBtn")
@@ -998,6 +1008,61 @@ class CullingTabView(QWidget):
     def refresh_current_folder(self):
         if self.current_folder:
             self.load_folder(self.current_folder)
+
+    def _open_merge_folders_dialog(
+        self,
+        source_folders: Optional[List[Path]] = None,
+        target_folder: Optional[Path] = None,
+    ):
+        """Opens the MergeFoldersDialog to consolidate images from multiple folders into one."""
+        from gui_qt.dialogs.merge_folders_dialog import MergeFoldersDialog
+
+        if source_folders is None and self.current_folder:
+            subdirs = sorted(
+                [p for p in self.current_folder.iterdir() if p.is_dir() and not p.name.startswith(".")],
+                key=lambda p: p.name.lower(),
+            ) if self.current_folder.exists() else []
+            if subdirs:
+                source_folders = subdirs
+                target_folder = target_folder or self.current_folder
+            else:
+                source_folders = [self.current_folder]
+                target_folder = target_folder or self.current_folder.parent
+
+        dlg = MergeFoldersDialog(
+            source_folders=source_folders,
+            target_folder=target_folder,
+            parent=self,
+        )
+        if dlg.exec() != MergeFoldersDialog.DialogCode.Accepted:
+            return
+
+        dest = dlg.target_folder
+        if not dest:
+            return
+
+        count, renamed, errors = merge_folders_images(
+            source_folders=dlg.source_folders,
+            target_folder=dest,
+            move_files=dlg.move_files,
+            include_subfolders=dlg.include_subfolders,
+            remove_empty_sources=dlg.remove_empty_sources,
+        )
+
+        verb = "verschoben" if dlg.move_files else "kopiert"
+        msg = f"{count} Mediendatei(en) erfolgreich nach\n{dest}\n{verb}."
+        if renamed:
+            msg += f"\n\n{renamed} Datei(en) wegen Namensgleichheit automatisch umbenannt."
+        if errors:
+            msg += f"\n\nFehler ({len(errors)}):\n" + "\n".join(errors[:5])
+            QMessageBox.warning(self, "Ordner zusammenführen", msg)
+        else:
+            QMessageBox.information(self, "Ordner zusammenführen", msg)
+
+        if hasattr(self, "dir_tree") and self.dir_tree:
+            self.dir_tree.refresh()
+        if dest.exists():
+            self.load_folder(dest)
 
     def _on_tree_folder_selected(self, folder: Path):
         if self.current_folder and self.current_folder.resolve() == folder.resolve():

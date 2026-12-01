@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.14")
+        self.assertEqual(__version__, "0.34.15")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2139,6 +2139,47 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             mw.culling_tab_view.dir_tree.refresh.assert_called_once()
             mw.culling_tab_view.load_folder.assert_called_once_with(dl_dir)
             mw.header_banner.switch_tab.assert_not_called()
+
+    def test_merge_folders_images_and_dialog(self):
+        from gui_qt.dialogs.merge_folders_dialog import MergeFoldersDialog
+        from gui_qt.models.culling_model import merge_folders_images
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            month_dir = Path(tmpdir) / "2026-11"
+            day1 = month_dir / "2026-11-01"
+            day2 = month_dir / "2026-11-02"
+            day1.mkdir(parents=True)
+            day2.mkdir(parents=True)
+
+            # Create photos + XMP sidecar + colliding filename across days
+            (day1 / "img_01.jpg").write_bytes(b"d1_jpg")
+            (day1 / "img_01.orf").write_bytes(b"d1_orf")
+            (day1 / "img_01.orf.xmp").write_text("<xmp/>", encoding="utf-8")
+            (day2 / "img_01.jpg").write_bytes(b"d2_jpg")
+            (day2 / "img_02.jpg").write_bytes(b"d2_02")
+
+            dlg = MergeFoldersDialog(source_folders=[day1, day2], target_folder=month_dir)
+            self.assertEqual(len(dlg.source_folders), 2)
+            self.assertEqual(dlg.target_folder, month_dir)
+            self.assertIn("4 Mediendatei(en)", dlg.lbl_preview.text())
+            dlg.close()
+
+            count, renamed, errors = merge_folders_images(
+                source_folders=[day1, day2],
+                target_folder=month_dir,
+                move_files=True,
+                remove_empty_sources=True,
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual(count, 4)
+            self.assertEqual(renamed, 1)
+            self.assertTrue((month_dir / "img_01.jpg").exists())
+            self.assertTrue((month_dir / "img_01_1.jpg").exists())
+            self.assertTrue((month_dir / "img_01.orf").exists())
+            self.assertTrue((month_dir / "img_01.orf.xmp").exists())
+            self.assertTrue((month_dir / "img_02.jpg").exists())
+            self.assertFalse(day1.exists())
+            self.assertFalse(day2.exists())
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

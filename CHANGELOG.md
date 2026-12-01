@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.15] - 2026-12-01
+
+### Hinzugefügt
+- **Ordner zusammenführen in *Sichten und Sortieren* (`culling_model.py`, `merge_folders_dialog.py`, `culling_tree.py`, `culling_tab.py`):**
+  - Neue Funktion `merge_folders_images()` führt Mediendateien (RAW, JPEG, Videos) inkl. zugehöriger XMP-Sidecars aus mehreren Quellordnern kollisionsfrei in einen Zielordner zusammen (z. B. Tagesordner in Monatsordner oder Unterordner in den übergeordneten Ordner), optional als Verschieben oder Kopieren sowie mit Entfernen leerer Quellordner.
+  - Neuer Dialog `MergeFoldersDialog` mit Mehrfachauswahl, Schnellbutton `Unterordner von Ziel laden`, Zielbutton `Übergeordneter`, Rekursiv-/Verschiebe-Optionen und Live-Dateizählung.
+  - Direkt erreichbar über den Button `btn_merge_folders` im Bereich **AKTUELLER ORDNER** sowie im Kontextmenü des Verzeichnisbaums (`ExtendedSelection`: *„X ausgewählte Ordner zusammenführen...“*, *„Unterordner hierher zusammenführen...“*, *„In übergeordneten Ordner überführen...“*).
+
 ## [0.34.14] - 2026-12-01
 
 ### Behoben
