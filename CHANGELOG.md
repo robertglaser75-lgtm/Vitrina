@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.25] - 2026-12-01
+
+### Hinzugefügt
+- **Mehrfachauswahl beim Ordner-Verschieben (`culling_tree.py`):**
+  - `move_folders()` und `_get_selected_folders()` ermöglichen das gleichzeitige Verschieben mehrerer per `Strg`/`Shift` im Verzeichnisbaum ausgewählter Ordner über den Toolbar-Button `btn_move_folder` oder das Kontextmenü (*„X ausgewählte Ordner verschieben nach...“*).
+
 ## [0.34.24] - 2026-12-01
 
 ### Hinzugefügt

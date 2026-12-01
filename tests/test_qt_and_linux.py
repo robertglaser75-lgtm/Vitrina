@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.24")
+        self.assertEqual(__version__, "0.34.25")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2281,6 +2281,18 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertFalse(src.exists())
             self.assertTrue((dest / "foto.jpg").is_file())
             self.assertEqual(moved_events, [(src, dest)])
+
+            # Multi-folder move
+            src2 = root / "Tag2"
+            src3 = root / "Tag3"
+            src2.mkdir()
+            src3.mkdir()
+            (src2 / "a.jpg").write_bytes(b"a")
+            (src3 / "b.jpg").write_bytes(b"b")
+            moved_multi = tree.move_folders(source_folders=[src2, src3], target_parent=target_parent)
+            self.assertEqual(moved_multi, [target_parent / "Tag2", target_parent / "Tag3"])
+            self.assertTrue((target_parent / "Tag2" / "a.jpg").is_file())
+            self.assertTrue((target_parent / "Tag3" / "b.jpg").is_file())
             tree.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):

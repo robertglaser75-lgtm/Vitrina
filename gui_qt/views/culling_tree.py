@@ -144,8 +144,8 @@ class CullingDirectoryTreeWidget(QWidget):
         self.btn_move_folder.setIcon(get_move_icon(get_icon_color("normal"), 13))
         self.btn_move_folder.setIconSize(QSize(13, 13))
         self.btn_move_folder.setFixedSize(24, 22)
-        self.btn_move_folder.setToolTip("Ausgewählten Ordner verschieben...")
-        self.btn_move_folder.clicked.connect(lambda: self.move_folder())
+        self.btn_move_folder.setToolTip("Ausgewählte(n) Ordner verschieben (Mehrfachauswahl mit Strg/Shift möglich)")
+        self.btn_move_folder.clicked.connect(lambda: self.move_folders())
         title_row.addWidget(self.btn_move_folder)
 
         self.btn_change_root = QPushButton()
@@ -757,73 +757,113 @@ class CullingDirectoryTreeWidget(QWidget):
         self.folder_selected.emit(new_dir)
         return new_dir
 
+    def _get_selected_folders(self) -> List[Path]:
+        """Returns all currently selected valid folder paths in the tree."""
+        folders: List[Path] = []
+        sel_model = self.tree_view.selectionModel()
+        if sel_model:
+            for sel_idx in sel_model.selectedRows(0):
+                item = self.model.itemFromIndex(sel_idx)
+                if item:
+                    f_str = item.data(Qt.ItemDataRole.UserRole)
+                    if f_str:
+                        p = Path(f_str)
+                        if p.exists() and p.is_dir() and p not in folders:
+                            folders.append(p)
+        if not folders:
+            single = self._get_selected_folder()
+            if single:
+                folders.append(single)
+        return folders
+
     def move_folder(
         self,
         source_folder: Optional[Path] = None,
         target_parent: Optional[Path] = None,
     ) -> Optional[Path]:
-        """Moves source_folder (or current selection) into target_parent, refreshes, and selects it."""
-        src = source_folder or self._get_selected_folder()
-        if not src or not src.exists() or not src.is_dir():
-            QMessageBox.warning(self, "Ordner verschieben", "Kein gültiger Quellordner ausgewählt.")
-            return None
+        """Moves a single source_folder (or current selection) into target_parent."""
+        sources = [source_folder] if source_folder is not None else None
+        moved = self.move_folders(source_folders=sources, target_parent=target_parent)
+        return moved[0] if moved else None
 
-        if self.root_path and src.resolve() == self.root_path.resolve():
-            QMessageBox.warning(
-                self,
-                "Ordner verschieben",
-                "Der aktuelle Einstiegspunkt kann nicht verschoben werden.",
-            )
-            return None
+    def move_folders(
+        self,
+        source_folders: Optional[List[Path]] = None,
+        target_parent: Optional[Path] = None,
+    ) -> List[Path]:
+        """Moves one or more selected folders into target_parent, refreshes, and selects them."""
+        sources = [p for p in (source_folders if source_folders is not None else self._get_selected_folders()) if p]
+        if not sources:
+            QMessageBox.warning(self, "Ordner verschieben", "Keine gültigen Quellordner ausgewählt.")
+            return []
+
+        valid_sources: List[Path] = []
+        for src in sources:
+            if not src.exists() or not src.is_dir():
+                continue
+            if self.root_path and src.resolve() == self.root_path.resolve():
+                QMessageBox.warning(
+                    self,
+                    "Ordner verschieben",
+                    "Der aktuelle Einstiegspunkt kann nicht verschoben werden.",
+                )
+                continue
+            valid_sources.append(src)
+
+        if not valid_sources:
+            return []
 
         if target_parent is None:
-            start_dir = str(src.parent) if src.parent.exists() else str(src)
-            chosen = QFileDialog.getExistingDirectory(
-                self,
-                f"Zielordner für '{src.name}' wählen",
-                start_dir,
+            first = valid_sources[0]
+            start_dir = str(first.parent) if first.parent.exists() else str(first)
+            title = (
+                f"Zielordner für {len(valid_sources)} Ordner wählen"
+                if len(valid_sources) > 1
+                else f"Zielordner für '{first.name}' wählen"
             )
+            chosen = QFileDialog.getExistingDirectory(self, title, start_dir)
             if not chosen:
-                return None
+                return []
             target_parent = Path(chosen)
 
         if not target_parent.exists() or not target_parent.is_dir():
             QMessageBox.warning(self, "Ordner verschieben", "Der Zielordner existiert nicht.")
-            return None
+            return []
 
-        src_res = src.resolve()
         dst_parent_res = target_parent.resolve()
-        if dst_parent_res == src_res or dst_parent_res.is_relative_to(src_res):
-            QMessageBox.warning(
-                self,
-                "Ungültiges Ziel",
-                "Ein Ordner kann nicht in sich selbst oder einen eigenen Unterordner verschoben werden.",
-            )
-            return None
+        moved_pairs: List[tuple[Path, Path]] = []
+        errors: List[str] = []
 
-        if src.parent.resolve() == dst_parent_res:
-            return src
+        for src in valid_sources:
+            src_res = src.resolve()
+            if dst_parent_res == src_res or dst_parent_res.is_relative_to(src_res):
+                errors.append(f"{src.name}: Kann nicht in sich selbst oder einen Unterordner verschoben werden.")
+                continue
+            if src.parent.resolve() == dst_parent_res:
+                moved_pairs.append((src, src))
+                continue
+            dest = target_parent / src.name
+            if dest.exists():
+                errors.append(f"{src.name}: Zielordner existiert bereits.")
+                continue
+            try:
+                shutil.move(str(src), str(dest))
+                moved_pairs.append((src, dest))
+            except Exception as e:
+                errors.append(f"{src.name}: {e}")
 
-        dest = target_parent / src.name
-        if dest.exists():
-            QMessageBox.warning(
-                self,
-                "Ziel existiert bereits",
-                f"Im Zielordner existiert bereits ein Ordner namens '{src.name}'.",
-            )
-            return None
+        if errors:
+            QMessageBox.warning(self, "Ordner verschieben", "\n".join(errors[:5]))
 
-        try:
-            shutil.move(str(src), str(dest))
-        except Exception as e:
-            QMessageBox.critical(self, "Fehler beim Verschieben", f"Der Ordner konnte nicht verschoben werden:\n{e}")
-            return None
+        actual_moved = [(s, d) for s, d in moved_pairs if s != d]
+        if actual_moved:
+            self.refresh()
+            self.select_folder(actual_moved[-1][1])
+            for old_p, new_p in actual_moved:
+                self.folder_moved.emit(old_p, new_p)
+            self.folder_selected.emit(actual_moved[-1][1])
 
-        self.refresh()
-        self.select_folder(dest)
-        self.folder_moved.emit(src, dest)
-        self.folder_selected.emit(dest)
-        return dest
+        return [d for _, d in moved_pairs]
 
     def _on_context_menu(self, pos):
         """Right-click context menu on a folder."""
@@ -857,7 +897,10 @@ class CullingDirectoryTreeWidget(QWidget):
 
         act_open = menu.addAction("🔍 Diesen Ordner anzeigen")
         act_new_folder = menu.addAction("📁 Neuen Unterordner erstellen...")
-        act_move_folder = menu.addAction("📂 Ordner verschieben nach...")
+        if len(selected_folders) > 1:
+            act_move_folder = menu.addAction(f"📂 {len(selected_folders)} ausgewählte Ordner verschieben nach...")
+        else:
+            act_move_folder = menu.addAction("📂 Ordner verschieben nach...")
         act_set_root = menu.addAction("📂 Als neuen Einstiegspunkt setzen")
         menu.addSeparator()
         act_merge_selected = None
@@ -877,7 +920,8 @@ class CullingDirectoryTreeWidget(QWidget):
         elif action == act_new_folder:
             self.create_new_folder(parent_folder=folder_p)
         elif action == act_move_folder:
-            self.move_folder(source_folder=folder_p)
+            move_targets = selected_folders if len(selected_folders) > 1 else [folder_p]
+            self.move_folders(source_folders=move_targets)
         elif action == act_set_root:
             self.set_root_folder(folder_p)
         elif act_merge_selected and action == act_merge_selected:
