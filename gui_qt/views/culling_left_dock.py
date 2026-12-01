@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QPushButton, QTabWidget, QVBoxLayout, QWidget
+    QFrame, QHBoxLayout, QPushButton, QSizePolicy, QTabWidget, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig
@@ -99,9 +99,11 @@ class CullingLeftNavigationDock(QWidget):
         # -------------------------------------------------------------
         self.tab_widget = QTabWidget()
         self.tab_widget.setObjectName("cullingLeftDockTabs")
+        self.tab_widget.setMinimumWidth(0)
 
         # Tab 0: Verzeichnisbaum
         self.tree_view = CullingDirectoryTreeWidget(self.config, self)
+        self.tree_view.setMinimumWidth(0)
         self.tree_view.folder_selected.connect(self.folder_selected.emit)
         self.tree_view.collapse_panel_requested.connect(self.collapse_panel)
         self.tab_widget.addTab(self.tree_view, "Verzeichnisse")
@@ -109,6 +111,7 @@ class CullingLeftNavigationDock(QWidget):
 
         # Tab 1: Filter Panel
         self.filter_view = CullingFilterWidget(self)
+        self.filter_view.setMinimumWidth(0)
         self.filter_view.filter_changed.connect(self._on_filter_changed)
         self.filter_view.collapse_panel_requested.connect(self.collapse_panel)
         self.tab_widget.addTab(self.filter_view, "Filter")
@@ -122,14 +125,14 @@ class CullingLeftNavigationDock(QWidget):
             self.tab_widget.setCurrentIndex(saved_tab)
 
         self.apply_min_width_policy()
-        self.setMaximumWidth(480)
+        self.setMaximumWidth(16777215)
 
     def apply_min_width_policy(self):
-        """Sets dock minimum width based on enforce_sidebar_min_width config."""
+        """Sets dock minimum width while keeping smooth QSplitter resizing."""
         if self.is_collapsed:
             return
         enforce = bool(getattr(self.config, "enforce_sidebar_min_width", True))
-        self.setMinimumWidth(260 if enforce else 60)
+        self.setMinimumWidth(100 if enforce else 48)
 
     def _on_theme_changed(self, theme_name: str):
         """Updates strip and tab icons when theme switches."""
@@ -199,8 +202,8 @@ class CullingLeftNavigationDock(QWidget):
         self.tab_widget.setVisible(True)
 
         self.apply_min_width_policy()
-        self.setMaximumWidth(480)
-        target_w = self.expanded_width if self.expanded_width >= 260 else 330
+        self.setMaximumWidth(16777215)
+        target_w = self.expanded_width if self.expanded_width >= 100 else 330
 
         parent = self.parentWidget()
         if parent and hasattr(parent, 'setSizes'):

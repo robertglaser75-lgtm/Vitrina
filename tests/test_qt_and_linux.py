@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.15")
+        self.assertEqual(__version__, "0.34.16")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1109,7 +1109,7 @@ class TestCullingAndExternalTools(unittest.TestCase):
         # Check expanding left dock back out
         tab.left_dock.expand_panel()
         self.assertFalse(tab.left_dock.is_collapsed)
-        self.assertGreaterEqual(tab.left_dock.width(), 260)
+        self.assertGreaterEqual(tab.left_dock.width(), 240)
         self.assertFalse(tab.left_dock.collapsed_strip.isVisible())
         self.assertTrue(tab.left_dock.tab_widget.isVisible())
 
@@ -2180,6 +2180,26 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertTrue((month_dir / "img_02.jpg").exists())
             self.assertFalse(day1.exists())
             self.assertFalse(day2.exists())
+
+    def test_culling_left_dock_smooth_resizing(self):
+        from gui_qt.views.culling_tab import CullingTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            ct = CullingTabView(cfg)
+            ct.resize(1600, 900)
+            ct.show()
+            QApplication.processEvents()
+
+            # Smoothly resize narrower (<260px) and wider (>480px)
+            ct.splitter.setSizes([160, 500, 940])
+            QApplication.processEvents()
+            self.assertEqual(ct.left_dock.width(), 160)
+
+            ct.splitter.setSizes([540, 500, 560])
+            QApplication.processEvents()
+            self.assertEqual(ct.left_dock.width(), 540)
+            ct.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

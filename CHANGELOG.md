@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.16] - 2026-12-01
+
+### Behoben
+- **Stufenlose Breitenanpassung der linken Spalte in *Sichten und Sortieren* (`culling_left_dock.py`):**
+  - `tab_widget`, `tree_view` und `filter_view` blockieren die `QSplitter`-Breite nicht mehr über ihre `minimumSizeHint()`-Breite (`setMinimumWidth(0)` und `QSizePolicy.Policy.Ignored` auf `tab_widget`).
+  - Die feste Obergrenze (`480px`) wurde aufgehoben (`QWIDGETSIZE_MAX`) und die Untergrenze auf `100px` (bzw. `48px`) gesenkt, sodass sich die linke Spalte wieder stufenlos schmaler und breiter ziehen lässt.
+
 ## [0.34.15] - 2026-12-01
 
 ### Hinzugefügt
