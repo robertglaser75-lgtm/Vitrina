@@ -18,8 +18,8 @@ import weakref
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal, QUrl
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
-    QMenu, QPushButton, QSizePolicy, QTreeView, QVBoxLayout, QWidget
+    QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog,
+    QLabel, QMenu, QMessageBox, QPushButton, QSizePolicy, QTreeView, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig
@@ -127,6 +127,15 @@ class CullingDirectoryTreeWidget(QWidget):
         self.btn_refresh.setToolTip("Verzeichnisbaum aktualisieren")
         self.btn_refresh.clicked.connect(self.refresh)
         title_row.addWidget(self.btn_refresh)
+
+        self.btn_new_folder = QPushButton()
+        self.btn_new_folder.setObjectName("treeToolBtn")
+        self.btn_new_folder.setIcon(get_plus_icon(get_icon_color("accent"), 13))
+        self.btn_new_folder.setIconSize(QSize(13, 13))
+        self.btn_new_folder.setFixedSize(24, 22)
+        self.btn_new_folder.setToolTip("Neuen Unterordner erstellen")
+        self.btn_new_folder.clicked.connect(lambda: self.create_new_folder())
+        title_row.addWidget(self.btn_new_folder)
 
         self.btn_change_root = QPushButton()
         self.btn_change_root.setObjectName("treeToolBtn")
@@ -278,8 +287,8 @@ class CullingDirectoryTreeWidget(QWidget):
     def header_icon_min_width(self) -> int:
         """Minimum width needed to display all header icon buttons without clipping."""
         buttons = [
-            self.btn_columns, self.btn_sort, self.btn_refresh, self.btn_change_root,
-            self.btn_expand_all, self.btn_collapse_all, self.btn_collapse_panel,
+            self.btn_columns, self.btn_sort, self.btn_refresh, self.btn_new_folder,
+            self.btn_change_root, self.btn_expand_all, self.btn_collapse_all, self.btn_collapse_panel,
         ]
         visible_w = sum(b.width() or 24 for b in buttons if b.isVisible())
         return max(190, visible_w + 36)
@@ -683,6 +692,59 @@ class CullingDirectoryTreeWidget(QWidget):
         self.tree_view.scrollTo(idx)
         return True
 
+    def _get_selected_folder(self) -> Optional[Path]:
+        """Returns the currently selected folder path in the tree, or root_path."""
+        cur_idx = self.tree_view.currentIndex()
+        if cur_idx.isValid():
+            item = self.model.itemFromIndex(cur_idx.siblingAtColumn(0))
+            if item:
+                f_str = item.data(Qt.ItemDataRole.UserRole)
+                if f_str:
+                    p = Path(f_str)
+                    if p.exists() and p.is_dir():
+                        return p
+        return self.root_path if (self.root_path and self.root_path.exists()) else None
+
+    def create_new_folder(self, parent_folder: Optional[Path] = None, folder_name: Optional[str] = None) -> Optional[Path]:
+        """Creates a new subfolder under parent_folder (or current selection), refreshes, and selects it."""
+        base_dir = parent_folder or self._get_selected_folder()
+        if not base_dir or not base_dir.exists() or not base_dir.is_dir():
+            QMessageBox.warning(self, "Neuer Ordner", "Kein gültiger übergeordneter Ordner ausgewählt.")
+            return None
+
+        if folder_name is None:
+            text, ok = QInputDialog.getText(
+                self,
+                "Neuer Ordner",
+                f"Neuen Unterordner erstellen in:\n{base_dir}\n\nOrdnername:",
+            )
+            if not ok:
+                return None
+            folder_name = text
+
+        clean_name = folder_name.strip()
+        invalid_chars = set('<>:"/\\|?*')
+        if not clean_name or clean_name in {".", ".."} or any(c in invalid_chars for c in clean_name):
+            QMessageBox.warning(self, "Ungültiger Name", "Bitte einen gültigen Ordnernamen ohne Sonderzeichen (/ \\ : * ? \" < > |) eingeben.")
+            return None
+
+        new_dir = base_dir / clean_name
+        if new_dir.exists():
+            QMessageBox.information(self, "Ordner existiert bereits", f"Der Ordner '{clean_name}' existiert bereits.")
+            self.select_folder(new_dir)
+            return new_dir
+
+        try:
+            new_dir.mkdir(parents=False, exist_ok=False)
+        except Exception as e:
+            QMessageBox.critical(self, "Fehler beim Erstellen", f"Der Ordner konnte nicht erstellt werden:\n{e}")
+            return None
+
+        self.refresh()
+        self.select_folder(new_dir)
+        self.folder_selected.emit(new_dir)
+        return new_dir
+
     def _on_context_menu(self, pos):
         """Right-click context menu on a folder."""
         idx = self.tree_view.indexAt(pos)
@@ -714,6 +776,7 @@ class CullingDirectoryTreeWidget(QWidget):
                             selected_folders.append(sp)
 
         act_open = menu.addAction("🔍 Diesen Ordner anzeigen")
+        act_new_folder = menu.addAction("📁 Neuen Unterordner erstellen...")
         act_set_root = menu.addAction("📂 Als neuen Einstiegspunkt setzen")
         menu.addSeparator()
         act_merge_selected = None
@@ -730,6 +793,8 @@ class CullingDirectoryTreeWidget(QWidget):
         action = menu.exec(self.tree_view.viewport().mapToGlobal(pos))
         if action == act_open:
             self.folder_selected.emit(folder_p)
+        elif action == act_new_folder:
+            self.create_new_folder(parent_folder=folder_p)
         elif action == act_set_root:
             self.set_root_folder(folder_p)
         elif act_merge_selected and action == act_merge_selected:

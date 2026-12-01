@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.22")
+        self.assertEqual(__version__, "0.34.23")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2234,6 +2234,22 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             tree.tree_view.header().resizeSection(0, 90)
             QApplication.processEvents()
             self.assertEqual(tree.tree_view.columnWidth(0), 90)
+            tree.close()
+
+    def test_culling_tree_create_new_folder(self):
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root))
+            tree = CullingDirectoryTreeWidget(cfg)
+            selected: list[Path] = []
+            tree.folder_selected.connect(selected.append)
+
+            created = tree.create_new_folder(parent_folder=root, folder_name="2026-12-Urlaub")
+            self.assertIsNotNone(created)
+            self.assertTrue((root / "2026-12-Urlaub").is_dir())
+            self.assertEqual(selected, [root / "2026-12-Urlaub"])
             tree.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
