@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.14] - 2026-12-01
+
+### Behoben
+- **Taskleisten-Icon unter Windows & Linux/Wayland (`app.py`, `main_window.py`, `install_linux.sh`):**
+  - Unter Windows setzt `MainWindow.showEvent` / `_apply_native_taskbar_icon()` zusätzlich direkt die nativen Win32-`HICON`-Handles (`WM_SETICON` für `ICON_BIG` & `ICON_SMALL`) aus `assets/icon.ico`.
+  - Unter Linux stellt `_ensure_linux_desktop_integration()` (sowie `install_linux.sh`) beim Start sicher, dass `vitrina.png` im `hicolor`-Icon-Theme und `vitrina.desktop` mit `StartupWMClass=vitrina` und `Icon=vitrina` vorhanden sind.
+
 ## [0.34.13] - 2026-12-01
 
 ### Behoben

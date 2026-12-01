@@ -12,6 +12,50 @@ from .main_window import MainWindow
 from .widgets.splash_screen import VitrinaSplashScreen, FotoDownSplashScreen
 
 
+def _ensure_linux_desktop_integration():
+    """Ensures hicolor icon and .desktop entry exist on Linux so Wayland/X11 taskbars show Vitrina's icon."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        import shutil
+        from .styles.icons import get_assets_dir
+
+        assets_dir = get_assets_dir()
+        src_icon = assets_dir / "icon_256.png"
+        if not src_icon.exists():
+            src_icon = assets_dir / "icon.png"
+        if src_icon.exists():
+            icon_dir = Path.home() / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps"
+            icon_dir.mkdir(parents=True, exist_ok=True)
+            dst_icon = icon_dir / "vitrina.png"
+            if not dst_icon.exists():
+                shutil.copy2(src_icon, dst_icon)
+
+        app_dir = Path.home() / ".local" / "share" / "applications"
+        desktop_file = app_dir / "vitrina.desktop"
+        project_root = assets_dir.parent
+        exec_target = project_root / "vitrina.sh"
+        exec_cmd = f'"{exec_target}"' if exec_target.exists() else f'"{sys.executable}" "{project_root / "vitrina.py"}"'
+        if not desktop_file.exists() or "StartupWMClass=vitrina" not in desktop_file.read_text(encoding="utf-8", errors="ignore"):
+            app_dir.mkdir(parents=True, exist_ok=True)
+            desktop_file.write_text(
+                "[Desktop Entry]\n"
+                "Version=1.0\n"
+                "Type=Application\n"
+                "Name=Vitrina\n"
+                "GenericName=Foto-Importeur & EXIF-Manager\n"
+                f"Exec={exec_cmd}\n"
+                "Icon=vitrina\n"
+                "Terminal=false\n"
+                "Categories=Graphics;Photography;Utility;\n"
+                "StartupNotify=true\n"
+                "StartupWMClass=vitrina\n",
+                encoding="utf-8",
+            )
+    except Exception:
+        pass
+
+
 def run_gui():
     """Initializes and runs the Vitrina Qt Application."""
     # High-DPI handling
@@ -34,6 +78,7 @@ def run_gui():
     app.setOrganizationName("RobertGlaser")
     if hasattr(app, "setDesktopFileName"):
         app.setDesktopFileName("vitrina")
+    _ensure_linux_desktop_integration()
 
     # Initialize theme engine with default dark theme (MainWindow synchronizes with config)
     from .styles.theme import theme_manager
@@ -47,6 +92,8 @@ def run_gui():
 
     # Show Splash Screen
     splash = VitrinaSplashScreen()
+    if not app_icon.isNull():
+        splash.setWindowIcon(app_icon)
     splash.show()
     splash.set_status("Lade Farbschema & Ressourcen...", 1, 5)
 

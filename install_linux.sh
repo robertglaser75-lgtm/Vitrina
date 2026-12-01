@@ -82,13 +82,18 @@ APP_DIR="$HOME/.local/share/applications"
 mkdir -p "$APP_DIR"
 rm -f "$APP_DIR/fotodown.desktop" 2>/dev/null || true
 
-ICON_PATH="$SCRIPT_DIR/assets/vitrina.png"
-if [ ! -f "$ICON_PATH" ]; then
-    ICON_PATH="$SCRIPT_DIR/assets/icon_256.png"
-fi
+ICON_PATH="$SCRIPT_DIR/assets/icon_256.png"
 if [ ! -f "$ICON_PATH" ]; then
     ICON_PATH="$SCRIPT_DIR/assets/icon.png"
 fi
+
+for sz in 48 128 256; do
+    if [ -f "$SCRIPT_DIR/assets/icon_${sz}.png" ]; then
+        HICOLOR_DIR="$HOME/.local/share/icons/hicolor/${sz}x${sz}/apps"
+        mkdir -p "$HICOLOR_DIR"
+        cp -f "$SCRIPT_DIR/assets/icon_${sz}.png" "$HICOLOR_DIR/vitrina.png"
+    fi
+done
 
 cat <<EOF > "$APP_DIR/vitrina.desktop"
 [Desktop Entry]
@@ -98,11 +103,12 @@ Name=Vitrina
 GenericName=Foto-Importeur & EXIF-Manager
 Comment=Automatischer Foto- & Video-Import mit Sichten, EXIF-Umbenennung und Archivierung
 Exec="$SCRIPT_DIR/vitrina.sh"
-Icon=$ICON_PATH
+Icon=vitrina
 Terminal=false
 Categories=Graphics;Photography;Utility;
 Keywords=Photo;Camera;Import;SD;EXIF;RAW;Vitrina;Culling;
 StartupNotify=true
+StartupWMClass=vitrina
 EOF
 
 chmod +x "$APP_DIR/vitrina.desktop"

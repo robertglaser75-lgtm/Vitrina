@@ -921,6 +921,42 @@ class MainWindow(QMainWindow):
         if hasattr(self, "transfer_tab_view") and self.transfer_tab_view:
             self.transfer_tab_view.set_compact_mode(is_compact)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "_native_icon_applied", False):
+            self._native_icon_applied = True
+            self._apply_native_taskbar_icon()
+
+    def _apply_native_taskbar_icon(self):
+        """Applies native Win32 WM_SETICON handles from icon.ico so Windows taskbar shows the icon."""
+        import sys
+        if sys.platform != "win32":
+            return
+        try:
+            import ctypes
+            from .styles.icons import get_assets_dir
+
+            ico_path = get_assets_dir() / "icon.ico"
+            if not ico_path.exists():
+                return
+            hwnd = int(self.winId())
+            user32 = ctypes.windll.user32
+            IMAGE_ICON = 1
+            LR_LOADFROMFILE = 0x0010
+            LR_DEFAULTSIZE = 0x0040
+            WM_SETICON = 0x0080
+
+            hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
+            if not hicon_big:
+                hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+            hicon_small = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+            if hicon_big:
+                user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
+            if hicon_small:
+                user32.SendMessageW(hwnd, WM_SETICON, 0, hicon_small)
+        except Exception:
+            pass
+
     def closeEvent(self, event):
         self._cancel_task()
         if self._drive_watcher and self._drive_watcher.isRunning():

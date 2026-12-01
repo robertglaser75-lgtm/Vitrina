@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.13")
+        self.assertEqual(__version__, "0.34.14")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2093,6 +2093,7 @@ class TestWorkflowStatusTracking(unittest.TestCase):
     def test_app_icon_resolves_regardless_of_cwd(self):
         import os
         from gui_qt.styles.icons import load_vitrina_app_icon
+        from gui_qt.main_window import MainWindow
 
         orig_cwd = os.getcwd()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -2103,6 +2104,11 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 self.assertGreater(len(icon.availableSizes()), 0)
             finally:
                 os.chdir(orig_cwd)
+
+        win = MainWindow()
+        win._apply_native_taskbar_icon()
+        self.assertFalse(win.windowIcon().isNull())
+        win.close()
 
     def test_import_finished_sets_culling_to_downloaded_folder(self):
         from unittest.mock import MagicMock, patch
