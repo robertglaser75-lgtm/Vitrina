@@ -1326,10 +1326,9 @@ QGroupBox::title {
 }
 
 QSplitter::handle:horizontal {
-    background-color: #1e293b;
-    width: 5px;
-    margin: 2px 1px;
-    border-radius: 2px;
+    background-color: #334155;
+    width: 7px;
+    margin: 0px;
 }
 
 QSplitter::handle:horizontal:hover {

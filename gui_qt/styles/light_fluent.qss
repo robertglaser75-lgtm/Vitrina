@@ -1337,9 +1337,8 @@ QGroupBox::title {
 
 QSplitter::handle:horizontal {
     background-color: #cbd5e1;
-    width: 5px;
-    margin: 2px 1px;
-    border-radius: 2px;
+    width: 7px;
+    margin: 0px;
 }
 
 QSplitter::handle:horizontal:hover {

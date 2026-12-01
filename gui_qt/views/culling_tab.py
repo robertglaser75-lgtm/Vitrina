@@ -367,6 +367,7 @@ class CullingTabView(QWidget):
         # Ultrawide Splitter: Left Sidebar for Controls, Right Workspace for Maximum Height Canvas
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
+        self.splitter.setOpaqueResize(True)
         self.splitter.setHandleWidth(7)
         self.splitter.splitterMoved.connect(self._on_splitter_moved)
 
