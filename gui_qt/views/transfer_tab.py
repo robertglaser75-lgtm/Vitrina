@@ -273,8 +273,15 @@ class TransferPaneWidget(QWidget):
         f_card_layout.setSpacing(4)
 
         self.lbl_folder_header = QLabel("<b>Kein Ordner gewählt</b>")
-        self.lbl_folder_header.setStyleSheet("color: #38bdf8; font-size: 11px;")
-        f_card_layout.addWidget(self.lbl_folder_header, stretch=1)
+        self.lbl_folder_header.setVisible(False)
+
+        self.edit_address = QLineEdit()
+        self.edit_address.setObjectName("transferAddressBar")
+        self.edit_address.setPlaceholderText("Ordnerpfad eingeben und Enter drücken...")
+        self.edit_address.setToolTip("Aktueller Ordnerpfad (zum Öffnen Pfad eingeben und Enter drücken)")
+        self.edit_address.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 600;")
+        self.edit_address.returnPressed.connect(self._on_address_entered)
+        f_card_layout.addWidget(self.edit_address, stretch=1)
 
         self.btn_toggle_tree = QPushButton("Baum")
         self.btn_toggle_tree.setObjectName("toggleNavBtn")
@@ -959,12 +966,30 @@ class TransferPaneWidget(QWidget):
         icon = "💻" if self.is_source else "💾"
         self.lbl_folder_header.setText(f"<b>{icon} {self.current_folder.name}</b> <span style='color: #64748b;'>({self.current_folder})</span>")
         self.lbl_folder_header.setToolTip(str(self.current_folder))
+        if hasattr(self, "edit_address"):
+            self.edit_address.setText(str(self.current_folder))
+            self.edit_address.setToolTip(str(self.current_folder))
 
         # Select corresponding node in directory tree
         self.tree_widget.select_folder(self.current_folder)
 
         self.refresh()
         self.folder_changed.emit(str(self.current_folder))
+
+    def _on_address_entered(self):
+        """Navigates to the folder path typed into the editable address bar."""
+        raw = self.edit_address.text().strip().strip('"')
+        if not raw:
+            if self.current_folder:
+                self.edit_address.setText(str(self.current_folder))
+            return
+        target = Path(raw)
+        if target.exists() and target.is_dir():
+            self.load_folder(target)
+        else:
+            QMessageBox.warning(self, "Ungültiger Pfad", f"Der Ordner existiert nicht:\n{raw}")
+            if self.current_folder:
+                self.edit_address.setText(str(self.current_folder))
 
     def refresh(self, force_scan: bool = False):
         """Rescans current folder and updates views (unless file display is turned off)."""

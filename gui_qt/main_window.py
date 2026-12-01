@@ -315,6 +315,7 @@ class MainWindow(QMainWindow):
         # Path, Pattern & General Settings changes
         self.path_selector.changed.connect(self._on_settings_changed)
         self.pattern_editor.changed.connect(self._on_settings_changed)
+        self.pattern_editor.save_as_default_requested.connect(self._on_save_patterns_as_default)
         self.general_settings.changed.connect(self._on_settings_changed)
         self.general_settings.open_settings_requested.connect(lambda: self._open_settings_dialog(2))
 
@@ -568,7 +569,7 @@ class MainWindow(QMainWindow):
         self._update_stats_bar()
 
         # Keep destination tree view in sync
-        if self.table_model.get_items():
+        if hasattr(self, "table_model") and self.table_model.get_items():
             self.target_tree_view.set_items(self.table_model.get_items(), self.config.target_dir)
 
         # Update drive watcher running state
@@ -579,6 +580,19 @@ class MainWindow(QMainWindow):
             if self._drive_watcher and self._drive_watcher.isRunning():
                 self._drive_watcher.stop()
                 self._drive_watcher = None
+
+    def _on_save_patterns_as_default(self):
+        """Persists the current filename and folder patterns as the user's default preset."""
+        self.pattern_editor.sync_to_config(self.config)
+        self.config.default_file_pattern = self.config.file_pattern
+        self.config.default_folder_pattern = self.config.folder_pattern
+        self.config.rename_file_pattern = self.config.file_pattern
+        if "Standard" in self.config.profiles:
+            self.config.profiles["Standard"]["file_pattern"] = self.config.file_pattern
+            self.config.profiles["Standard"]["folder_pattern"] = self.config.folder_pattern
+        self.config.save()
+        if hasattr(self, "status_bar") and self.status_bar:
+            self.status_bar.showMessage("Dateinamen- und Ordnerstruktur-Muster als Standard gespeichert.", 4000)
 
     def _update_view_selection(self):
         items = self.table_model.get_items()

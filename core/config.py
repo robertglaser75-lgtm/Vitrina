@@ -195,6 +195,8 @@ class AppConfig:
     # Versions-Tracking & Umbenennungs-Muster
     last_known_version: str = ""
     rename_file_pattern: str = "{YYYY}-{MM}-{DD}_{hh}-{mm}-{ss}_{camera}_{orig_name}"
+    default_file_pattern: str = "{YYYY}-{MM}-{DD}_{hh}-{mm}-{ss}_{camera}_{orig_name}"
+    default_folder_pattern: str = "{YYYY}/{YYYY}-{MM}-{DD}"
 
     def apply_profile(self, name: str) -> bool:
         """Applies configuration settings from a profile by name."""
@@ -364,9 +366,9 @@ class AppConfig:
                         setattr(cfg, k, data[k])
 
                 if not cfg.file_pattern:
-                    cfg.file_pattern = default_std["file_pattern"]
+                    cfg.file_pattern = cfg.default_file_pattern or default_std["file_pattern"]
                 if not cfg.folder_pattern:
-                    cfg.folder_pattern = default_std["folder_pattern"]
+                    cfg.folder_pattern = cfg.default_folder_pattern or default_std["folder_pattern"]
 
                 # Version tracking: update version in config file
                 try:

@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.26")
+        self.assertEqual(__version__, "0.34.27")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2323,6 +2323,50 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertTrue((dest / "bild.jpg").is_file())
             self.assertEqual(renamed_events, [(old_dir, dest)])
             tree.close()
+
+    def test_pattern_defaults_and_transfer_editable_address_bar(self):
+        from gui_qt.main_window import MainWindow
+        from gui_qt.views.transfer_tab import TransferPaneWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            sub = root / "Archiv" / "2026"
+            sub.mkdir(parents=True)
+            cfg_path = root / "cfg.json"
+
+            # 1. Save custom patterns as default and verify reload
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root))
+            cfg.file_pattern = "{YYYY}_{orig_name}"
+            cfg.folder_pattern = "{YYYY}/{MM}"
+            cfg.default_file_pattern = cfg.file_pattern
+            cfg.default_folder_pattern = cfg.folder_pattern
+            cfg.save(cfg_path)
+
+            reloaded = AppConfig.load(cfg_path)
+            self.assertEqual(reloaded.file_pattern, "{YYYY}_{orig_name}")
+            self.assertEqual(reloaded.folder_pattern, "{YYYY}/{MM}")
+            self.assertEqual(reloaded.default_file_pattern, "{YYYY}_{orig_name}")
+            self.assertEqual(reloaded.default_folder_pattern, "{YYYY}/{MM}")
+
+            # PatternEditorWidget exposes btn_save_default and syncs patterns
+            mw = MainWindow.__new__(MainWindow)
+            mw.config = reloaded
+            from gui_qt.widgets.pattern_editor import PatternEditorWidget
+            mw.pattern_editor = PatternEditorWidget()
+            mw.pattern_editor.load_config(reloaded)
+            mw.pattern_editor.edit_file.setText("{DD}_{orig_name}")
+            mw.pattern_editor.edit_folder.setText("{YYYY}")
+            mw._on_save_patterns_as_default()
+            self.assertEqual(reloaded.default_file_pattern, "{DD}_{orig_name}")
+            self.assertEqual(reloaded.default_folder_pattern, "{YYYY}")
+
+            # 2. TransferPaneWidget editable address bar navigates on Enter
+            pane = TransferPaneWidget("Quelle", True, reloaded)
+            pane.edit_address.setText(str(sub))
+            pane.edit_address.returnPressed.emit()
+            self.assertEqual(pane.current_folder, sub)
+            self.assertEqual(pane.edit_address.text(), str(sub))
+            pane.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

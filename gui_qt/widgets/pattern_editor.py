@@ -13,6 +13,7 @@ from .elided_label import ElidedLabel
 
 class PatternEditorWidget(QWidget):
     changed = Signal()
+    save_as_default_requested = Signal()
 
     TAGS = [
         ("{YYYY}", "Jahr (4-stellig)"),
@@ -97,6 +98,17 @@ class PatternEditorWidget(QWidget):
         preview_layout.addWidget(lbl_prev_title)
         preview_layout.addWidget(self.lbl_preview_text)
         layout.addWidget(self.preview_frame)
+
+        btn_row = QHBoxLayout()
+        btn_row.setContentsMargins(0, 0, 0, 0)
+        btn_row.setSpacing(6)
+        self.btn_save_default = QPushButton("Als Standard speichern")
+        self.btn_save_default.setObjectName("chipBtn")
+        self.btn_save_default.setToolTip("Aktuelles Dateinamen- und Ordnerstruktur-Muster als Standard (Default) speichern")
+        self.btn_save_default.clicked.connect(self.save_as_default_requested.emit)
+        btn_row.addWidget(self.btn_save_default)
+        btn_row.addStretch()
+        layout.addLayout(btn_row)
 
         self._last_focused_edit = self.edit_file
 

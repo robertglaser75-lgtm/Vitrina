@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.27] - 2026-12-01
+
+### Hinzugefügt
+- **Muster als Standard speichern (`config.py`, `pattern_editor.py`, `main_window.py`):**
+  - Neuer Button `Als Standard speichern` im Muster-Editor (`PatternEditorWidget`), der das aktuelle `Dateinamen-Muster` und `Ordnerstruktur-Muster` dauerhaft als Default (`default_file_pattern`, `default_folder_pattern`, `Standard`-Profil und `rename_file_pattern`) in `AppConfig` sichert; beim Neustart werden automatisch die letzten Einstellungen und gespeicherten Defaults geladen.
+- **Editierbare Adresszeilen in *Sichern & Archivieren* (`transfer_tab.py`):**
+  - Beide Bereiche (`pane_source`, `pane_dest`) nutzen nun eine editierbare Adresszeile (`edit_address` als `QLineEdit`), in der Ordnerpfade direkt eingegeben, kopiert und per `Enter` geöffnet werden können.
+
 ## [0.34.26] - 2026-12-01
 
 ### Hinzugefügt
