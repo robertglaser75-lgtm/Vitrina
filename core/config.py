@@ -370,10 +370,13 @@ class AppConfig:
                 if not cfg.folder_pattern:
                     cfg.folder_pattern = cfg.default_folder_pattern or default_std["folder_pattern"]
 
-                # Version tracking: update version in config file
+                # Version tracking: keep a pre-upgrade backup and update version in config file
                 try:
                     from core.version import __version__
                     if getattr(cfg, "last_known_version", "") != __version__:
+                        backup_path = config_path.with_name("config.backup.json")
+                        if config_path.exists():
+                            shutil.copy2(config_path, backup_path)
                         cfg.last_known_version = __version__
                         cfg.save(config_path)
                 except Exception:
@@ -382,13 +385,29 @@ class AppConfig:
                 return cfg
             except Exception as e:
                 print(f"[Warnung] Konfigurationsdatei konnte nicht geladen werden: {e}")
+                backup_path = config_path.with_name("config.backup.json")
+                if backup_path.exists():
+                    try:
+                        with open(backup_path, "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                        return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+                    except Exception:
+                        pass
         cfg = cls()
         cfg.apply_profile(cfg.active_profile)
+        try:
+            cfg.save(config_path)
+        except Exception:
+            pass
         return cfg
 
     def save(self, path: Optional[Path] = None) -> None:
-        """Saves current configuration to JSON file."""
+        """Saves current configuration atomically to a persistent JSON file."""
         config_path = path or self.get_default_config_path()
         config_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(config_path, "w", encoding="utf-8") as f:
+        tmp_path = config_path.with_suffix(".json.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(asdict(self), f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, config_path)

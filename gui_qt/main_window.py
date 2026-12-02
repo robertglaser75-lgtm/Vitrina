@@ -892,6 +892,10 @@ class MainWindow(QMainWindow):
         self.single_view.apply_config(self.config)
         self.culling_tab_view.apply_config()
         self._apply_sidebar_min_width_policies()
+        try:
+            self.config.save()
+        except Exception:
+            pass
 
     def _on_single_view_config_changed(self):
         self.single_view.apply_config(self.config)

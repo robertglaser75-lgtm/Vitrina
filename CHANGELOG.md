@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.32] - 2026-12-02
+
+### Hinzugefügt
+- **Ausfallsichere JSON-Persistenz über Versionswechsel hinweg (`config.py`, `main_window.py`):**
+  - `AppConfig.save()` schreibt die zentrale `config.json` (unter `%LOCALAPPDATA%\Vitrina\config.json` bzw. `~/.config/vitrina/config.json`) nun atomar über eine temporäre Datei + `os.replace()`, um Dateibeschädigungen bei Abstürzen zu verhindern.
+  - Bei einem Versionssprung (`last_known_version != __version__`) wird automatisch ein `config.backup.json` angelegt; beim Erststart wird `config.json` sofort initialisiert und bei defekter Hauptdatei automatisch aus dem Backup wiederhergestellt.
+
 ## [0.34.31] - 2026-12-02
 
 ### Behoben

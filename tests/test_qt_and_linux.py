@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.31")
+        self.assertEqual(__version__, "0.34.32")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2442,6 +2442,30 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             dlg._nav_shortcuts._trigger(Qt.Key.Key_A, dlg._prev_item, dlg._next_item)
             self.assertEqual(dlg.current_idx, 0)
             dlg.close()
+
+    def test_config_atomic_save_and_version_upgrade_backup(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = Path(tmpdir) / "config.json"
+            # 1. Fresh load immediately creates config.json on disk
+            cfg = AppConfig.load(cfg_path)
+            self.assertTrue(cfg_path.exists())
+
+            # 2. Save custom settings from an older version and reload under current version
+            cfg.last_known_version = "0.1.0"
+            cfg.navigation_scheme = "page_keys"
+            cfg.file_pattern = "{YYYY}_{orig_name}"
+            cfg.save(cfg_path)
+
+            upgraded = AppConfig.load(cfg_path)
+            self.assertEqual(upgraded.navigation_scheme, "page_keys")
+            self.assertEqual(upgraded.file_pattern, "{YYYY}_{orig_name}")
+            self.assertTrue((Path(tmpdir) / "config.backup.json").exists())
+
+            # 3. Corrupted primary config.json recovers from config.backup.json
+            cfg_path.write_text("{corrupt json", encoding="utf-8")
+            recovered = AppConfig.load(cfg_path)
+            self.assertEqual(recovered.navigation_scheme, "page_keys")
+            self.assertEqual(recovered.file_pattern, "{YYYY}_{orig_name}")
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget
