@@ -21,7 +21,10 @@ from core.config import AppConfig
 from core.importer import ScanItem
 from core.thumbnail import extract_raw_embedded_jpeg, load_preview_image
 from core.xmp_sync import read_xmp_workflow_info, sync_pair_xmp
-from gui_qt.key_navigation import DEFAULT_NAVIGATION_SCHEME, is_nav_next, is_nav_prev
+from gui_qt.key_navigation import (
+    DEFAULT_NAVIGATION_SCHEME, NavShortcutGroup, get_nav_hint, get_nav_labels,
+    is_nav_next, is_nav_prev
+)
 from gui_qt.styles.icons import (
     get_clear_icon, get_folder_open_icon, get_minus_icon,
     get_plus_icon, get_refresh_icon, get_zoom_fit_icon, get_zoom_icon
@@ -130,19 +133,33 @@ class QuickPreviewDialog(QDialog):
         self.btn_rotate_right.clicked.connect(lambda: self._rotate_by(90))
         header.addWidget(self.btn_rotate_right)
 
-        self.btn_prev = QPushButton("\u25C0 Vorheriges")
+        scheme = self.config.navigation_scheme if self.config else DEFAULT_NAVIGATION_SCHEME
+        prev_lbl, next_lbl = get_nav_labels(scheme)
+        nav_hint = get_nav_hint(scheme)
+
+        self.btn_prev = QPushButton(prev_lbl)
         self.btn_prev.setObjectName("secondaryBtn")
         self.btn_prev.setAutoDefault(False)
         self.btn_prev.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_prev.setToolTip(f"Vorheriges Foto ({nav_hint})")
         self.btn_prev.clicked.connect(self._prev_item)
         header.addWidget(self.btn_prev)
 
-        self.btn_next = QPushButton("Nächstes \u25B6")
+        self.btn_next = QPushButton(next_lbl)
         self.btn_next.setObjectName("secondaryBtn")
         self.btn_next.setAutoDefault(False)
         self.btn_next.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_next.setToolTip(f"Nächstes Foto ({nav_hint})")
         self.btn_next.clicked.connect(self._next_item)
         header.addWidget(self.btn_next)
+
+        self._nav_shortcuts = NavShortcutGroup(
+            self,
+            on_prev=self._prev_item,
+            on_next=self._next_item,
+            get_scheme=lambda: self.config.navigation_scheme if self.config else DEFAULT_NAVIGATION_SCHEME,
+            can_handle=lambda: self.isVisible() and bool(self.items),
+        )
 
         self.btn_open_orig = QPushButton("Extern")
         self.btn_open_orig.setIcon(get_folder_open_icon())
@@ -904,10 +921,10 @@ class QuickPreviewDialog(QDialog):
             self._rotate_by(-90)
         elif key == Qt.Key.Key_R:
             self._rotate_by(90)
-        elif key == Qt.Key.Key_Left or is_nav_prev(key, scheme):
+        elif is_nav_prev(key, scheme):
             self._prev_item()
             event.accept()
-        elif key == Qt.Key.Key_Right or is_nav_next(key, scheme):
+        elif is_nav_next(key, scheme):
             self._next_item()
             event.accept()
         elif key == Qt.Key.Key_S:

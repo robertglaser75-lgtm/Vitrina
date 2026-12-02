@@ -92,3 +92,46 @@ def get_nav_hint(scheme: str = DEFAULT_NAVIGATION_SCHEME) -> str:
     """Returns user-facing shortcut hint string for status/tooltips."""
     info = NAVIGATION_SCHEMES.get(scheme, NAVIGATION_SCHEMES[DEFAULT_NAVIGATION_SCHEME])
     return info["hint"]
+
+
+class NavShortcutGroup:
+    """Manages window-level QShortcuts for all keys in the active navigation scheme."""
+
+    ALL_NAV_KEYS = (
+        Qt.Key.Key_Left,
+        Qt.Key.Key_Right,
+        Qt.Key.Key_Up,
+        Qt.Key.Key_Down,
+        Qt.Key.Key_A,
+        Qt.Key.Key_D,
+        Qt.Key.Key_PageUp,
+        Qt.Key.Key_PageDown,
+    )
+
+    def __init__(self, widget, on_prev, on_next, get_scheme, can_handle):
+        from PySide6.QtGui import QKeySequence, QShortcut
+
+        self._get_scheme = get_scheme
+        self._can_handle = can_handle
+        self._shortcuts = []
+        for k in self.ALL_NAV_KEYS:
+            sc = QShortcut(QKeySequence(k), widget)
+            sc.setContext(Qt.ShortcutContext.WindowShortcut)
+            sc.activated.connect(lambda key=k: self._trigger(key, on_prev, on_next))
+            self._shortcuts.append((k, sc))
+        self.sync()
+
+    def sync(self):
+        """Enables only shortcuts belonging to the active navigation scheme."""
+        scheme = self._get_scheme()
+        for k, sc in self._shortcuts:
+            sc.setEnabled(is_nav_prev(k, scheme) or is_nav_next(k, scheme))
+
+    def _trigger(self, key: int, on_prev, on_next):
+        if not self._can_handle():
+            return
+        scheme = self._get_scheme()
+        if is_nav_prev(key, scheme):
+            on_prev()
+        elif is_nav_next(key, scheme):
+            on_next()

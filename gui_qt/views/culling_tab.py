@@ -28,7 +28,7 @@ from core.external_tools import launch_darktable, launch_topaz_photo
 from core.thumbnail import generate_thumbnail, load_preview_image
 from core.xmp_sync import sync_pair_xmp
 from gui_qt.key_navigation import (
-    DEFAULT_NAVIGATION_SCHEME, get_nav_hint, get_nav_labels, is_nav_next, is_nav_prev
+    DEFAULT_NAVIGATION_SCHEME, NavShortcutGroup, get_nav_hint, get_nav_labels, is_nav_next, is_nav_prev
 )
 from gui_qt.models.culling_model import CullingItem, execute_reject_action, merge_folders_images, scan_culling_folder
 from gui_qt.styles.icons import (
@@ -806,16 +806,14 @@ class CullingTabView(QWidget):
         self._setup_nav_shortcuts()
 
     def _setup_nav_shortcuts(self):
-        """Registers window-level arrow key shortcuts so photo switching works regardless of child focus."""
-        from PySide6.QtGui import QKeySequence, QShortcut
-
-        self._sc_nav_prev = QShortcut(QKeySequence(Qt.Key.Key_Left), self)
-        self._sc_nav_prev.setContext(Qt.ShortcutContext.WindowShortcut)
-        self._sc_nav_prev.activated.connect(self._on_shortcut_prev)
-
-        self._sc_nav_next = QShortcut(QKeySequence(Qt.Key.Key_Right), self)
-        self._sc_nav_next.setContext(Qt.ShortcutContext.WindowShortcut)
-        self._sc_nav_next.activated.connect(self._on_shortcut_next)
+        """Registers window-level shortcuts for the active navigation scheme."""
+        self._nav_shortcuts = NavShortcutGroup(
+            self,
+            on_prev=self._prev_item,
+            on_next=self._next_item,
+            get_scheme=lambda: self.config.navigation_scheme if self.config else DEFAULT_NAVIGATION_SCHEME,
+            can_handle=self._can_handle_nav_shortcut,
+        )
 
     def _can_handle_nav_shortcut(self) -> bool:
         from PySide6.QtWidgets import (
@@ -1135,6 +1133,8 @@ class CullingTabView(QWidget):
         self.btn_next.setText(next_lbl)
         self.btn_prev.setToolTip(f"Vorheriges Foto ({hint})")
         self.btn_next.setToolTip(f"Nächstes Foto ({hint})")
+        if hasattr(self, "_nav_shortcuts"):
+            self._nav_shortcuts.sync()
         self._render_current_item()
 
     def _render_current_item(self):

@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.30")
+        self.assertEqual(__version__, "0.34.31")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2402,11 +2402,46 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             QApplication.processEvents()
             self.assertEqual(sv.current_idx, 0)
 
-            sv._on_shortcut_next()
+            sv._nav_shortcuts._trigger(Qt.Key.Key_Right, sv._prev_item, sv._next_item)
             self.assertEqual(sv.current_idx, 1)
-            sv._on_shortcut_prev()
+            sv._nav_shortcuts._trigger(Qt.Key.Key_Left, sv._prev_item, sv._next_item)
             self.assertEqual(sv.current_idx, 0)
             sv.close()
+
+    def test_quick_preview_respects_navigation_scheme_shortcuts(self):
+        from datetime import datetime
+        from PySide6.QtCore import Qt
+        from core.exif_reader import MediaMetadata
+        from core.importer import ScanItem
+        from gui_qt.dialogs.quick_preview_dialog import QuickPreviewDialog
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p1 = Path(tmpdir) / "a.jpg"
+            p2 = Path(tmpdir) / "b.jpg"
+            p1.write_bytes(b"a")
+            p2.write_bytes(b"b")
+            m1 = MediaMetadata(file_path=p1, orig_name="a.jpg", extension=".jpg", file_size=1, date_taken=datetime.now(), date_source="FS")
+            m2 = MediaMetadata(file_path=p2, orig_name="b.jpg", extension=".jpg", file_size=1, date_taken=datetime.now(), date_source="FS")
+            items = [
+                ScanItem(source_path=p1, metadata=m1, target_path=p1, is_duplicate=False, file_hash="h1", status="Neu"),
+                ScanItem(source_path=p2, metadata=m2, target_path=p2, is_duplicate=False, file_hash="h2", status="Neu"),
+            ]
+
+            cfg = AppConfig(navigation_scheme="ad_only")
+            dlg = QuickPreviewDialog(items, start_index=0, config=cfg)
+            dlg.show()
+            QApplication.processEvents()
+            self.assertIn("[A]", dlg.btn_prev.text())
+            self.assertIn("[D]", dlg.btn_next.text())
+
+            # In ad_only, D advances and Left does not
+            dlg._nav_shortcuts._trigger(Qt.Key.Key_Left, dlg._prev_item, dlg._next_item)
+            self.assertEqual(dlg.current_idx, 0)
+            dlg._nav_shortcuts._trigger(Qt.Key.Key_D, dlg._prev_item, dlg._next_item)
+            self.assertEqual(dlg.current_idx, 1)
+            dlg._nav_shortcuts._trigger(Qt.Key.Key_A, dlg._prev_item, dlg._next_item)
+            self.assertEqual(dlg.current_idx, 0)
+            dlg.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.31] - 2026-12-02
+
+### Behoben
+- **Konfiguriertes Navigationsschema im integrierten Bildbetrachter & allen Ansichten (`key_navigation.py`, `quick_preview_dialog.py`, `single_view.py`, `culling_tab.py`):**
+  - Gemeinsamer `NavShortcutGroup`-Helper in `key_navigation.py` verwaltet fensterweite `QShortcut`-Verknüpfungen für alle Tasten des jeweils in den Einstellungen gewählten Navigationsschemas (`arrows`, `arrows_ad`, `arrows_all`, `ad_only`, `page_keys`, `all`) und synchronisiert sie bei Einstellungsänderungen.
+  - `QuickPreviewDialog` (integrierter Bildbetrachter) nutzt nun `NavShortcutGroup`, zeigt die passenden Tastenbeschriftungen/Tooltips an den Vor-/Zurück-Buttons und respektiert die gewählte Tastenauswahl auch über Fokusgrenzen hinweg.
+
 ## [0.34.30] - 2026-12-01
 
 ### Behoben

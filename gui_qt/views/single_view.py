@@ -21,7 +21,7 @@ from core.importer import ScanItem
 from core.thumbnail import load_preview_image
 from core.xmp_sync import read_xmp_workflow_info
 from gui_qt.key_navigation import (
-    DEFAULT_NAVIGATION_SCHEME, get_nav_hint, get_nav_labels, is_nav_next, is_nav_prev
+    DEFAULT_NAVIGATION_SCHEME, NavShortcutGroup, get_nav_hint, get_nav_labels, is_nav_next, is_nav_prev
 )
 from gui_qt.styles.icons import get_fullscreen_icon, get_zoom_fit_icon, get_zoom_icon
 from gui_qt.widgets.elided_label import ElidedLabel
@@ -179,12 +179,13 @@ class MediaSingleView(QWidget):
 
         main_layout.addWidget(bottom_bar)
 
-        self._shortcut_prev = QShortcut(QKeySequence(Qt.Key.Key_Left), self)
-        self._shortcut_prev.setContext(Qt.ShortcutContext.WindowShortcut)
-        self._shortcut_prev.activated.connect(self._on_shortcut_prev)
-        self._shortcut_next = QShortcut(QKeySequence(Qt.Key.Key_Right), self)
-        self._shortcut_next.setContext(Qt.ShortcutContext.WindowShortcut)
-        self._shortcut_next.activated.connect(self._on_shortcut_next)
+        self._nav_shortcuts = NavShortcutGroup(
+            self,
+            on_prev=self._prev_item,
+            on_next=self._next_item,
+            get_scheme=lambda: getattr(self.config, "navigation_scheme", DEFAULT_NAVIGATION_SCHEME) if self.config else DEFAULT_NAVIGATION_SCHEME,
+            can_handle=self._can_handle_nav_shortcut,
+        )
 
     def _can_handle_nav_shortcut(self) -> bool:
         if not self.isVisible() or not self.items:
@@ -246,6 +247,8 @@ class MediaSingleView(QWidget):
         self.btn_next.setToolTip(f"Nächstes Foto ({hint})")
         if hasattr(self, "lbl_hint"):
             self.lbl_hint.setText(f"Navigation: {hint} | Zoom: F oder Doppelklick | Vollbild: Leertaste")
+        if hasattr(self, "_nav_shortcuts"):
+            self._nav_shortcuts.sync()
         self._render_current_item()
 
     def get_current_item(self) -> Optional[ScanItem]:
