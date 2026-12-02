@@ -97,7 +97,7 @@ class HelpDialog(QDialog):
 
         <h2>5. Unterstützte Dateiformate &amp; Duplikaterkennung</h2>
         <ul>
-            <li><b>Standard- &amp; Zusatz-Fotos:</b> .jpg, .jpeg, .png, .heic, .heif, .tiff/.tif, .webp, .bmp, .gif, .svg, .tga, .ico</li>
+            <li><b>Standard- &amp; Zusatz-Fotos:</b> .jpg, .jpeg, .jp2, .png, .heic, .heif, .tiff/.tif, .webp, .bmp, .gif, .svg, .tga, .ico</li>
             <li><b>Kamera-RAW:</b> Canon (.cr2, .cr3), Nikon (.nef), Sony (.arw), Adobe (.dng), Panasonic (.rw2), Olympus (.orf, .ori), Fuji (.raf), Pentax (.pef)</li>
             <li><b>Videos:</b> .mp4, .mov, .mts, .m2ts, .avi, .mkv</li>
             <li><b>Duplikaterkennung:</b> Vitrina speichert bei jedem erfolgreichen Import den SHA-256-Hash in einer lokalen SQLite-Datenbank, sodass bereits importierte Dateien beim erneuten Einlegen der SD-Karte automatisch übersprungen werden können.</li>

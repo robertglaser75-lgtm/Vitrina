@@ -49,7 +49,7 @@ from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
 from gui_qt.workers.transfer_worker import TransferWorker
 
 RAW_EXTENSIONS = {".orf", ".rw2", ".cr2", ".cr3", ".nef", ".arw", ".dng", ".raf", ".pef"}
-JPEG_EXTENSIONS = {".jpg", ".jpeg", ".jpe", ".png", ".webp", ".tif", ".tiff", ".heic"}
+JPEG_EXTENSIONS = {".jpg", ".jpeg", ".jpe", ".jp2", ".j2k", ".jpx", ".png", ".webp", ".tif", ".tiff", ".heic"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 ALL_MEDIA_EXTENSIONS = RAW_EXTENSIONS | JPEG_EXTENSIONS | VIDEO_EXTENSIONS
 

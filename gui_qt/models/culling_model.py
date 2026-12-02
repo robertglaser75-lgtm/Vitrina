@@ -108,7 +108,7 @@ def count_folder_images(folder: Path) -> Tuple[int, int, int]:
     total = 0
     raw_count = 0
     jpeg_count = 0
-    other_exts = {".png", ".tif", ".tiff", ".heic", ".heif", ".webp"}
+    other_exts = {".jp2", ".j2k", ".jpx", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp"}
 
     try:
         with os.scandir(folder) as it:
@@ -227,7 +227,7 @@ def scan_culling_folder(
         return []
 
     image_exts = {
-        ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp"
+        ".jpg", ".jpeg", ".jp2", ".j2k", ".jpx", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp"
     } | RAW_EXTENSIONS
 
     raw_entries: List[Path] = []
@@ -452,7 +452,7 @@ def execute_reject_action(items: List[CullingItem], action: str = "move_folder",
 
 
 MERGE_MEDIA_EXTENSIONS = {
-    ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp",
+    ".jpg", ".jpeg", ".jp2", ".j2k", ".jpx", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp",
     ".mp4", ".mov", ".mts", ".m2ts", ".avi", ".mkv", ".m4v",
 } | RAW_EXTENSIONS
 

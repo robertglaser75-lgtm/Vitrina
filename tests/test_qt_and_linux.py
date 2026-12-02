@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.32")
+        self.assertEqual(__version__, "0.34.33")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2466,6 +2466,33 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             recovered = AppConfig.load(cfg_path)
             self.assertEqual(recovered.navigation_scheme, "page_keys")
             self.assertEqual(recovered.file_pattern, "{YYYY}_{orig_name}")
+
+    def test_jp2_image_support_across_tabs_and_preview(self):
+        from PIL import Image
+        from core.config import DEFAULT_IMAGE_EXTENSIONS
+        from core.thumbnail import generate_thumbnail, load_preview_image
+        from gui_qt.models.culling_model import count_folder_images, scan_culling_folder
+        from gui_qt.views.transfer_tab import JPEG_EXTENSIONS
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            jp2_path = root / "test_photo.jp2"
+            Image.new("RGB", (64, 48), color=(40, 120, 200)).save(jp2_path, format="JPEG2000")
+
+            self.assertIn(".jp2", DEFAULT_IMAGE_EXTENSIONS)
+            self.assertIn(".jp2", JPEG_EXTENSIONS)
+
+            total, raw_c, jpg_c = count_folder_images(root)
+            self.assertEqual(total, 1)
+            items = scan_culling_folder(root)
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0].primary_path, jp2_path)
+
+            thumb = generate_thumbnail(jp2_path, (32, 32))
+            prev = load_preview_image(jp2_path, max_dim=128)
+            self.assertIsNotNone(thumb)
+            self.assertIsNotNone(prev)
+            self.assertEqual((prev.width(), prev.height()) if callable(getattr(prev, "width", None)) else prev.size, (64, 48))
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

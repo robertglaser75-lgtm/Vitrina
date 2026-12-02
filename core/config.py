@@ -13,7 +13,7 @@ RAW_EXTENSIONS = {
 }
 
 DEFAULT_IMAGE_EXTENSIONS = [
-    ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif",
+    ".jpg", ".jpeg", ".jp2", ".png", ".tif", ".tiff", ".heic", ".heif",
     ".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".ori", ".rw2", ".pef", ".raf"
 ]
 
@@ -369,6 +369,9 @@ class AppConfig:
                     cfg.file_pattern = cfg.default_file_pattern or default_std["file_pattern"]
                 if not cfg.folder_pattern:
                     cfg.folder_pattern = cfg.default_folder_pattern or default_std["folder_pattern"]
+
+                if isinstance(cfg.custom_extensions, list) and ".jp2" not in {e.lower() for e in cfg.custom_extensions}:
+                    cfg.custom_extensions.append(".jp2")
 
                 # Version tracking: keep a pre-upgrade backup and update version in config file
                 try:

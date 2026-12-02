@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.33] - 2026-12-02
+
+### Hinzugefügt
+- **Unterstützung für JPEG-2000 (`.jp2`, `.j2k`, `.jpx`) (`config.py`, `culling_model.py`, `transfer_tab.py`, `help_dialog.py`):**
+  - `.jp2` (sowie `.j2k` / `.jpx`) wird nun beim Import-Scan (`DEFAULT_IMAGE_EXTENSIONS` inkl. automatischer Migration bestehender `config.json`), in *Sichten und Sortieren* (`scan_culling_folder`, `count_folder_images`, `merge_folders_images`) sowie in *Sichern & Archivieren* erkannt und über Pillow in Vorschaubildern, Einzelansicht und Bildbetrachter angezeigt.
+
 ## [0.34.32] - 2026-12-02
 
 ### Hinzugefügt
