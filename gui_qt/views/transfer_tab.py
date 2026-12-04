@@ -284,9 +284,11 @@ class TransferPaneWidget(QWidget):
         self._address_completer = QCompleter(self._address_completer_model, self)
         self._address_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self._address_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        self._address_completer.activated[str].connect(self._on_address_completer_activated)
         self.edit_address.setCompleter(self._address_completer)
         self.edit_address.textEdited.connect(self._update_address_completions)
         self.edit_address.returnPressed.connect(self._on_address_entered)
+        self.edit_address.editingFinished.connect(self._on_address_editing_finished)
         f_card_layout.addWidget(self.edit_address, stretch=1)
 
         self.btn_toggle_tree = QPushButton("Baum")
@@ -977,8 +979,14 @@ class TransferPaneWidget(QWidget):
             self.edit_address.setText(str(self.current_folder))
             self.edit_address.setToolTip(str(self.current_folder))
 
-        # Select corresponding node in directory tree
-        self.tree_widget.select_folder(self.current_folder)
+        # Select corresponding node in directory tree (or switch root if outside current tree)
+        if not self.tree_widget.select_folder(self.current_folder):
+            if (
+                self.current_folder.exists()
+                and self.current_folder.is_dir()
+                and getattr(self.tree_widget, "root_path", None) != self.current_folder
+            ):
+                self.tree_widget.set_root_folder(self.current_folder)
 
         self.refresh()
         self.folder_changed.emit(str(self.current_folder))
@@ -1037,20 +1045,43 @@ class TransferPaneWidget(QWidget):
         except OSError:
             self._address_completer_model.setStringList([])
 
-    def _on_address_entered(self):
-        """Navigates to the folder path typed into the editable address bar."""
-        raw = self.edit_address.text().strip().strip('"')
+    @staticmethod
+    def _normalize_address_path(text: str) -> Optional[Path]:
+        raw = text.strip().strip('"').strip("'")
         if not raw:
-            if self.current_folder:
+            return None
+        raw = os.path.expandvars(os.path.expanduser(raw))
+        if os.name == "nt" and len(raw) == 2 and raw[1] == ":" and raw[0].isalpha():
+            raw = f"{raw}\\"
+        return Path(raw)
+
+    def _navigate_to_address(self, text: str, warn_if_invalid: bool = False):
+        target = self._normalize_address_path(text)
+        if target is None:
+            if self.current_folder and hasattr(self, "edit_address"):
                 self.edit_address.setText(str(self.current_folder))
             return
-        target = Path(raw)
+
         if target.exists() and target.is_dir():
-            self.load_folder(target)
-        else:
-            QMessageBox.warning(self, "Ungültiger Pfad", f"Der Ordner existiert nicht:\n{raw}")
-            if self.current_folder:
+            if self.current_folder is None or target != self.current_folder:
+                self.load_folder(target)
+        elif warn_if_invalid:
+            QMessageBox.warning(self, "Ungültiger Pfad", f"Der Ordner existiert nicht:\n{target}")
+            if self.current_folder and hasattr(self, "edit_address"):
                 self.edit_address.setText(str(self.current_folder))
+
+    def _on_address_completer_activated(self, path_str: str):
+        """Navigates immediately when an autocomplete suggestion is chosen."""
+        self.edit_address.setText(path_str)
+        self._navigate_to_address(path_str, warn_if_invalid=False)
+
+    def _on_address_editing_finished(self):
+        """Applies a valid typed/pasted path when the address bar loses focus."""
+        self._navigate_to_address(self.edit_address.text(), warn_if_invalid=False)
+
+    def _on_address_entered(self):
+        """Navigates to the folder path typed into the editable address bar."""
+        self._navigate_to_address(self.edit_address.text(), warn_if_invalid=True)
 
     def refresh(self, force_scan: bool = False):
         """Rescans current folder and updates views (unless file display is turned off)."""

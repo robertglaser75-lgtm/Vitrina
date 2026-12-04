@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.35")
+        self.assertEqual(__version__, "0.34.36")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2372,6 +2372,20 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             pane.edit_address.returnPressed.emit()
             self.assertEqual(pane.current_folder, sub)
             self.assertEqual(pane.edit_address.text(), str(sub))
+
+            # Completer selection & editingFinished (focus-out) also apply the path
+            sub_2025 = root / "Archiv" / "2025"
+            pane._address_completer.activated[str].emit(str(sub_2025))
+            self.assertEqual(pane.current_folder, sub_2025)
+            self.assertEqual(pane.edit_address.text(), str(sub_2025))
+
+            with tempfile.TemporaryDirectory() as other_tmp:
+                external_dir = Path(other_tmp) / "External"
+                external_dir.mkdir()
+                pane.edit_address.setText(f'"{external_dir}"')
+                pane.edit_address.editingFinished.emit()
+                self.assertEqual(pane.current_folder, external_dir)
+                self.assertEqual(pane.tree_widget.root_path, external_dir)
 
             # 3. TransferPaneWidget connects tree_widget.merge_requested
             from unittest.mock import patch
