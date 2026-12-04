@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.34")
+        self.assertEqual(__version__, "0.34.35")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -4211,7 +4211,9 @@ class TestAllSettingsPersistence(unittest.TestCase):
 
             dlg = BatchRenameDialog(items=items, folder_path=dir_path, config=cfg)
             self.assertTrue(dlg.chk_preview_first_only.isChecked())
-            self.assertEqual(dlg.table_preview.rowCount(), 1)
+            self.assertEqual(dlg.table_preview.rowCount(), 15)
+            self.assertEqual(dlg.table_preview.item(14, 0).text(), "IMG_0014.JPG")
+            self.assertIn("Ausstehend", dlg.table_preview.item(14, 2).text())
             self.assertLessEqual(len(dlg._metadata_cache), 1)
 
             # Typing schedules debounced preview instead of rebuilding immediately
@@ -4219,11 +4221,12 @@ class TestAllSettingsPersistence(unittest.TestCase):
             self.assertTrue(dlg._preview_timer.isActive())
             self.assertEqual(dlg.table_preview.item(0, 1).text(), f"{dlg._get_metadata(items[0], items[0].path, True).date_taken.year:04d}_IMG_0000.JPG")
 
-            # Explicit refresh updates the 1-row example preview immediately
+            # Explicit refresh updates row 0 example preview immediately while keeping all 15 rows
             dlg._update_preview()
             self.assertFalse(dlg._preview_timer.isActive())
-            self.assertEqual(dlg.table_preview.rowCount(), 1)
+            self.assertEqual(dlg.table_preview.rowCount(), 15)
             self.assertEqual(dlg.table_preview.item(0, 1).text(), "Batch_001_IMG_0000.JPG")
+            self.assertIn("Ausstehend", dlg.table_preview.item(1, 2).text())
 
             # Execution still renames all 15 files
             dlg._execute_rename(show_message=False)

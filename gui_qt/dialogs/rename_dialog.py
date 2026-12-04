@@ -68,6 +68,7 @@ class BatchRenameDialog(QDialog):
         self.config = config
         self.renamed_paths: List[Path] = []
         self._metadata_cache: Dict[str, MediaMetadata] = {}
+        self._preview_rows_mode: Optional[str] = None
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(450)
@@ -412,38 +413,90 @@ class BatchRenameDialog(QDialog):
 
         return plan
 
+    def _set_preview_row(
+        self,
+        row: int,
+        old_name: str,
+        new_name: str,
+        status_text: str,
+        new_color: str,
+        status_color: str,
+        set_old: bool = True,
+    ):
+        if set_old:
+            self.table_preview.setItem(row, 0, QTableWidgetItem(old_name))
+        item_new = QTableWidgetItem(new_name)
+        item_status = QTableWidgetItem(status_text)
+        item_new.setForeground(QBrush(QColor(new_color)))
+        item_status.setForeground(QBrush(QColor(status_color)))
+        self.table_preview.setItem(row, 1, item_new)
+        self.table_preview.setItem(row, 2, item_status)
+
     def _update_preview(self):
         if self._preview_timer.isActive():
             self._preview_timer.stop()
 
         preview_first_only = self.chk_preview_first_only.isChecked() and len(self.items) > 1
         plan = self._calculate_plan(limit=1 if preview_first_only else None)
+        mode = "first_only" if preview_first_only else "full"
 
         self.table_preview.blockSignals(True)
-        self.table_preview.setRowCount(len(plan))
+        self.table_preview.setUpdatesEnabled(False)
+        try:
+            if preview_first_only:
+                needs_full_populate = (
+                    self._preview_rows_mode != mode
+                    or self.table_preview.rowCount() != len(self.items)
+                )
+                if needs_full_populate:
+                    self.table_preview.setRowCount(len(self.items))
+                    for row in range(1, len(self.items)):
+                        it = self.items[row]
+                        p = it.path if hasattr(it, "path") else Path(it)
+                        self._set_preview_row(
+                            row=row,
+                            old_name=p.name,
+                            new_name="— (wird beim Umbenennen berechnet)",
+                            status_text="Ausstehend (Vorschau nur für 1. Datei)",
+                            new_color="#64748b",
+                            status_color="#64748b",
+                            set_old=True,
+                        )
 
-        for row, item in enumerate(plan):
-            item_old = QTableWidgetItem(item.original_path.name)
-            item_new = QTableWidgetItem(item.new_filename)
-            item_status = QTableWidgetItem(item.status_text)
-
-            if item.original_path.name == item.new_filename:
-                item_new.setForeground(QBrush(QColor("#94a3b8")))
-                item_status.setForeground(QBrush(QColor("#64748b")))
+                if plan:
+                    first = plan[0]
+                    unchanged = first.original_path.name == first.new_filename
+                    self._set_preview_row(
+                        row=0,
+                        old_name=first.original_path.name,
+                        new_name=first.new_filename,
+                        status_text=first.status_text,
+                        new_color="#94a3b8" if unchanged else "#38bdf8",
+                        status_color="#64748b" if unchanged else "#4ade80",
+                        set_old=needs_full_populate,
+                    )
             else:
-                item_new.setForeground(QBrush(QColor("#38bdf8")))
-                item_status.setForeground(QBrush(QColor("#4ade80")))
-
-            self.table_preview.setItem(row, 0, item_old)
-            self.table_preview.setItem(row, 1, item_new)
-            self.table_preview.setItem(row, 2, item_status)
-
-        self.table_preview.blockSignals(False)
+                self.table_preview.setRowCount(len(plan))
+                for row, item in enumerate(plan):
+                    unchanged = item.original_path.name == item.new_filename
+                    self._set_preview_row(
+                        row=row,
+                        old_name=item.original_path.name,
+                        new_name=item.new_filename,
+                        status_text=item.status_text,
+                        new_color="#94a3b8" if unchanged else "#38bdf8",
+                        status_color="#64748b" if unchanged else "#4ade80",
+                        set_old=True,
+                    )
+            self._preview_rows_mode = mode
+        finally:
+            self.table_preview.setUpdatesEnabled(True)
+            self.table_preview.blockSignals(False)
 
         if preview_first_only:
             self.lbl_status.setText(
-                f"Beispiel-Vorschau (1. von {len(self.items)} Dateien) — "
-                f"beim Umbenennen werden alle {len(self.items)} Dateien angepasst."
+                f"Alle {len(self.items)} Dateien geladen — Vorschau nur für 1. Datei "
+                f"(beim Umbenennen werden alle {len(self.items)} Dateien angepasst)."
             )
         else:
             changed_count = sum(1 for it in plan if it.original_path.name != it.new_filename)

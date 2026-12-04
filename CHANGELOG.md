@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.35] - 2026-12-04
+
+### Geändert
+- **Alle markierten Dateien in der Umbenennungstabelle anzeigen (`rename_dialog.py`):**
+  - Auch bei aktiver Beispiel-Vorschau (*„Nur erstes Bild als Beispiel in Vorschau“*) werden nun alle ausgewählten Dateien in der Tabelle aufgelistet, während ausschließlich für die erste Datei der neue Dateiname berechnet und angezeigt wird.
+
 ## [0.34.34] - 2026-12-04
 
 ### Optimiert
