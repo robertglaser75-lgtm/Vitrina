@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.33")
+        self.assertEqual(__version__, "0.34.34")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -4191,6 +4191,45 @@ class TestAllSettingsPersistence(unittest.TestCase):
             self.assertFalse(f1.exists())
             self.assertFalse(sc1.exists())
             self.assertFalse(f2.exists())
+            dlg.close()
+
+    def test_batch_rename_dialog_fast_load_example_preview_and_debounce(self):
+        from gui_qt.dialogs.rename_dialog import BatchRenameDialog
+        from gui_qt.views.transfer_tab import TransferItem
+        from core.config import AppConfig
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dir_path = Path(tmpdir)
+            items = []
+            for i in range(15):
+                p = dir_path / f"IMG_{i:04d}.JPG"
+                p.write_bytes(b"img")
+                items.append(TransferItem.from_path(p))
+
+            cfg = AppConfig()
+            cfg.rename_file_pattern = "{YYYY}_{orig_name}"
+
+            dlg = BatchRenameDialog(items=items, folder_path=dir_path, config=cfg)
+            self.assertTrue(dlg.chk_preview_first_only.isChecked())
+            self.assertEqual(dlg.table_preview.rowCount(), 1)
+            self.assertLessEqual(len(dlg._metadata_cache), 1)
+
+            # Typing schedules debounced preview instead of rebuilding immediately
+            dlg.edit_pattern.setText("Batch_{num:03d}_{orig_name}")
+            self.assertTrue(dlg._preview_timer.isActive())
+            self.assertEqual(dlg.table_preview.item(0, 1).text(), f"{dlg._get_metadata(items[0], items[0].path, True).date_taken.year:04d}_IMG_0000.JPG")
+
+            # Explicit refresh updates the 1-row example preview immediately
+            dlg._update_preview()
+            self.assertFalse(dlg._preview_timer.isActive())
+            self.assertEqual(dlg.table_preview.rowCount(), 1)
+            self.assertEqual(dlg.table_preview.item(0, 1).text(), "Batch_001_IMG_0000.JPG")
+
+            # Execution still renames all 15 files
+            dlg._execute_rename(show_message=False)
+            for i in range(15):
+                self.assertTrue((dir_path / f"Batch_{i + 1:03d}_IMG_{i:04d}.JPG").exists())
+                self.assertFalse((dir_path / f"IMG_{i:04d}.JPG").exists())
             dlg.close()
 
     def test_light_mode_tree_and_panel_adaptivity(self):

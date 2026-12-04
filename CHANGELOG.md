@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.34.34] - 2026-12-04
+
+### Optimiert
+- **Schnelles Laden & verzögerte Beispiel-Vorschau beim Stapel-Umbenennen (`rename_dialog.py`):**
+  - `BatchRenameDialog` liest beim Öffnen keine EXIF-Metadaten mehr synchron für alle markierten Dateien ein, sondern ermittelt EXIF-Daten nur bei Bedarf (und überspringt das Datei-Parsing komplett, solange das Muster keine EXIF-Platzhalter nutzt).
+  - Einmaliger Verzeichnis-Scan über `os.scandir()` ersetzt zahlreiche einzelne `.exists()`-Abfragen bei Kollisionsprüfung und Sidecar-Erkennung.
+  - Bei mehr als 10 Dateien wird standardmäßig die Option *„Nur erstes Bild als Beispiel in Vorschau“* aktiviert, und Muster-Änderungen werden entprellt (450 ms `QTimer` sowie direkt bei `Enter`/Fokuswechsel oder über *„Vorschau aktualisieren“*). Beim Ausführen werden weiterhin alle markierten Dateien mit Fortschrittsdialog umbenannt.
+
 ## [0.34.33] - 2026-12-02
 
 ### Hinzugefügt

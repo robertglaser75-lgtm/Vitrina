@@ -6,15 +6,16 @@ collision safety, and real-time preview table.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QIcon
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QApplication, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton,
     QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 )
 
@@ -67,6 +68,10 @@ class BatchRenameDialog(QDialog):
         self.config = config
         self.renamed_paths: List[Path] = []
         self._metadata_cache: Dict[str, MediaMetadata] = {}
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.setInterval(450)
+        self._preview_timer.timeout.connect(self._update_preview)
 
         self.setWindowTitle("Vitrina - Dateien umbenennen")
         self.resize(840, 620)
@@ -74,7 +79,6 @@ class BatchRenameDialog(QDialog):
         self.setMaximumWidth(1200)
 
         self._setup_ui()
-        self._preload_metadata()
         self._update_preview()
 
     def _setup_ui(self):
@@ -127,7 +131,9 @@ class BatchRenameDialog(QDialog):
         )
         self.edit_pattern = QLineEdit(initial_pat)
         self.edit_pattern.setPlaceholderText("{YYYY}-{MM}-{DD}_{hh}-{mm}-{ss}_{camera}_{orig_name}")
-        self.edit_pattern.textChanged.connect(self._update_preview)
+        self.edit_pattern.textChanged.connect(self._schedule_preview_update)
+        self.edit_pattern.editingFinished.connect(self._update_preview)
+        self.edit_pattern.returnPressed.connect(self._update_preview)
         row_pat.addWidget(self.edit_pattern, 1)
 
         lbl_start = QLabel("Startnummer:")
@@ -137,7 +143,7 @@ class BatchRenameDialog(QDialog):
         self.spin_start_num = QSpinBox()
         self.spin_start_num.setRange(1, 999999)
         self.spin_start_num.setValue(1)
-        self.spin_start_num.valueChanged.connect(self._update_preview)
+        self.spin_start_num.valueChanged.connect(self._schedule_preview_update)
         row_pat.addWidget(self.spin_start_num)
 
         cfg_layout.addLayout(row_pat)
@@ -178,10 +184,31 @@ class BatchRenameDialog(QDialog):
 
         layout.addWidget(cfg_frame)
 
-        # 3. Live Preview Table
+        # 3. Live Preview Table Header & Controls
+        preview_hdr = QHBoxLayout()
+        preview_hdr.setSpacing(10)
+
         lbl_tbl_title = QLabel("Vorschau der Umbenennung:")
         lbl_tbl_title.setStyleSheet("font-weight: 600; font-size: 12px; color: #94a3b8; margin-top: 4px;")
-        layout.addWidget(lbl_tbl_title)
+        preview_hdr.addWidget(lbl_tbl_title)
+
+        preview_hdr.addStretch()
+
+        self.chk_preview_first_only = QCheckBox("Nur erstes Bild als Beispiel in Vorschau")
+        self.chk_preview_first_only.setChecked(len(self.items) > 10)
+        self.chk_preview_first_only.setToolTip(
+            "Zeigt bei vielen Dateien nur das erste Bild als Beispiel an. "
+            "Beim Klick auf Umbenennen werden trotzdem alle markierten Dateien umbenannt."
+        )
+        self.chk_preview_first_only.toggled.connect(self._update_preview)
+        preview_hdr.addWidget(self.chk_preview_first_only)
+
+        self.btn_refresh_preview = QPushButton("Vorschau aktualisieren")
+        self.btn_refresh_preview.setObjectName("secondaryBtn")
+        self.btn_refresh_preview.clicked.connect(self._update_preview)
+        preview_hdr.addWidget(self.btn_refresh_preview)
+
+        layout.addLayout(preview_hdr)
 
         self.table_preview = QTableWidget()
         self.table_preview.setHorizontalHeader(PairedHeaderView(Qt.Orientation.Horizontal, self.table_preview))
@@ -234,45 +261,100 @@ class BatchRenameDialog(QDialog):
 
         layout.addLayout(footer)
 
+    _EXIF_PATTERN_TAGS = (
+        "{YYYY}", "{YY}", "{MM}", "{M}", "{MONTH_NAME}",
+        "{DD}", "{D}", "{hh}", "{mm}", "{ss}",
+        "{camera}", "{make}", "{model}",
+    )
+    _COMPANION_EXTS = (".jpg", ".jpeg", ".cr3", ".cr2", ".nef", ".arw", ".dng")
+
     def _insert_tag(self, tag: str):
         self.edit_pattern.insert(tag)
         self.edit_pattern.setFocus()
+        self._schedule_preview_update()
 
-    def _preload_metadata(self):
-        """Pre-extracts EXIF metadata for all items to keep preview snappy."""
-        for it in self.items:
-            p = it.path if hasattr(it, "path") else Path(it)
-            p_str = str(p)
-            if p_str not in self._metadata_cache:
-                try:
-                    self._metadata_cache[p_str] = extract_metadata(p)
-                except Exception:
-                    self._metadata_cache[p_str] = MediaMetadata(
-                        file_path=p,
-                        orig_name=p.stem,
-                        extension=p.suffix.lower(),
-                        file_size=p.stat().st_size if p.exists() else 0
-                    )
+    def _schedule_preview_update(self):
+        """Defers preview regeneration until pattern editing pauses."""
+        self._preview_timer.start()
 
-    def _calculate_plan(self) -> List[RenamePlanItem]:
+    @classmethod
+    def _pattern_needs_exif(cls, pattern: str) -> bool:
+        return any(tag in pattern for tag in cls._EXIF_PATTERN_TAGS)
+
+    @staticmethod
+    def _name_key(name: str) -> str:
+        return name.lower() if os.name == "nt" else name
+
+    def _scan_folder_names(self) -> Dict[str, str]:
+        """Scans folder_path once to avoid repeated per-file stat syscalls."""
+        existing: Dict[str, str] = {}
+        try:
+            with os.scandir(self.folder_path) as it:
+                for entry in it:
+                    existing[self._name_key(entry.name)] = entry.name
+        except OSError:
+            pass
+        return existing
+
+    def _get_metadata(self, item: Any, path: Path, need_exif: bool) -> MediaMetadata:
+        """Returns cached EXIF metadata or fast stat-free metadata when EXIF is unused."""
+        p_str = str(path)
+        cached = self._metadata_cache.get(p_str)
+        if cached is not None:
+            return cached
+
+        if need_exif:
+            try:
+                meta = extract_metadata(path)
+                self._metadata_cache[p_str] = meta
+                return meta
+            except Exception:
+                pass
+
+        size = getattr(item, "size", None)
+        mtime = getattr(item, "mtime", None)
+        if size is None or mtime is None:
+            try:
+                st = path.stat()
+                size = st.st_size
+                mtime = st.st_mtime
+            except OSError:
+                size = 0
+                mtime = 0.0
+
+        return MediaMetadata(
+            file_path=path,
+            orig_name=path.stem,
+            extension=path.suffix.lower(),
+            file_size=int(size),
+            date_taken=datetime.fromtimestamp(mtime) if mtime else datetime.now(),
+            date_source="mtime",
+        )
+
+    def _calculate_plan(
+        self,
+        limit: Optional[int] = None,
+        progress_cb: Optional[Callable[[int, int], bool]] = None,
+    ) -> List[RenamePlanItem]:
         pattern = self.edit_pattern.text().strip() or "{orig_name}"
         start_idx = self.spin_start_num.value()
         sync_companions = self.chk_sync_companions.isChecked()
         collision_safe = self.chk_collision_safe.isChecked()
+        need_exif = self._pattern_needs_exif(pattern)
+        existing_names = self._scan_folder_names()
 
+        target_items = self.items[:limit] if limit is not None else self.items
+        total = len(target_items)
         plan: List[RenamePlanItem] = []
-        claimed_names: Set[str] = set()
+        claimed_keys: Set[str] = set()
 
-        for idx, it in enumerate(self.items):
+        for idx, it in enumerate(target_items):
+            if progress_cb is not None and idx % 20 == 0:
+                if not progress_cb(idx, total):
+                    break
+
             p = it.path if hasattr(it, "path") else Path(it)
-            meta = self._metadata_cache.get(str(p))
-            if not meta:
-                meta = MediaMetadata(
-                    file_path=p,
-                    orig_name=p.stem,
-                    extension=p.suffix,
-                    file_size=p.stat().st_size if p.exists() else 0
-                )
+            meta = self._get_metadata(it, p, need_exif=need_exif)
 
             current_num = start_idx + idx
             new_fname = format_filename(pattern, meta, index=current_num)
@@ -282,34 +364,38 @@ class BatchRenameDialog(QDialog):
             target_new_fname = f"{clean_new_stem}{ext}"
             if collision_safe:
                 col_counter = 1
-                while (target_new_fname in claimed_names or (self.folder_path / target_new_fname).exists()) and target_new_fname != p.name:
+                while target_new_fname != p.name:
+                    key = self._name_key(target_new_fname)
+                    if key not in claimed_keys and key not in existing_names:
+                        break
                     target_new_fname = f"{clean_new_stem}_{col_counter}{ext}"
                     col_counter += 1
 
-            claimed_names.add(target_new_fname)
+            claimed_keys.add(self._name_key(target_new_fname))
             new_path = self.folder_path / target_new_fname
 
-            # Companions check
             companion_pairs: List[Tuple[Path, Path]] = []
             status_text = "Keine Änderung" if p.name == target_new_fname else "Wird umbenannt"
 
             if sync_companions:
                 new_stem = Path(target_new_fname).stem
-                # Check for XMP sidecars
-                for sc_candidate in [
-                    p.with_name(f"{p.name}.xmp"),
-                    p.with_suffix(".xmp")
-                ]:
-                    if sc_candidate.exists() and sc_candidate != p:
-                        new_sc_name = f"{target_new_fname}.xmp" if sc_candidate.name.endswith(f"{p.name}.xmp") else f"{new_stem}.xmp"
-                        companion_pairs.append((sc_candidate, self.folder_path / new_sc_name))
+                for sc_name, new_sc_name in (
+                    (f"{p.name}.xmp", f"{target_new_fname}.xmp"),
+                    (f"{p.stem}.xmp", f"{new_stem}.xmp"),
+                ):
+                    actual_sc = existing_names.get(self._name_key(sc_name))
+                    if actual_sc and actual_sc != p.name:
+                        companion_pairs.append((self.folder_path / actual_sc, self.folder_path / new_sc_name))
 
-                # Check for paired RAW or JPG in same directory
-                for cand_ext in [".jpg", ".jpeg", ".cr3", ".cr2", ".nef", ".arw", ".dng"]:
-                    if cand_ext != ext:
-                        paired_file = p.with_suffix(cand_ext)
-                        if paired_file.exists() and paired_file != p:
-                            companion_pairs.append((paired_file, self.folder_path / f"{new_stem}{cand_ext}"))
+                ext_lower = ext.lower()
+                for cand_ext in self._COMPANION_EXTS:
+                    if cand_ext != ext_lower:
+                        actual_paired = existing_names.get(self._name_key(f"{p.stem}{cand_ext}"))
+                        if actual_paired and actual_paired != p.name:
+                            companion_pairs.append((
+                                self.folder_path / actual_paired,
+                                self.folder_path / f"{new_stem}{cand_ext}",
+                            ))
 
             if companion_pairs:
                 ext_names = ", ".join(sorted(set(pair[0].suffix for pair in companion_pairs)))
@@ -327,7 +413,12 @@ class BatchRenameDialog(QDialog):
         return plan
 
     def _update_preview(self):
-        plan = self._calculate_plan()
+        if self._preview_timer.isActive():
+            self._preview_timer.stop()
+
+        preview_first_only = self.chk_preview_first_only.isChecked() and len(self.items) > 1
+        plan = self._calculate_plan(limit=1 if preview_first_only else None)
+
         self.table_preview.blockSignals(True)
         self.table_preview.setRowCount(len(plan))
 
@@ -349,14 +440,48 @@ class BatchRenameDialog(QDialog):
 
         self.table_preview.blockSignals(False)
 
-        changed_count = sum(1 for it in plan if it.original_path.name != it.new_filename)
-        self.lbl_status.setText(f"{changed_count} von {len(plan)} Dateien ändern ihren Namen.")
+        if preview_first_only:
+            self.lbl_status.setText(
+                f"Beispiel-Vorschau (1. von {len(self.items)} Dateien) — "
+                f"beim Umbenennen werden alle {len(self.items)} Dateien angepasst."
+            )
+        else:
+            changed_count = sum(1 for it in plan if it.original_path.name != it.new_filename)
+            self.lbl_status.setText(f"{changed_count} von {len(plan)} Dateien ändern ihren Namen.")
 
     def _execute_rename(self, show_message: bool = True):
-        plan = self._calculate_plan()
+        if self._preview_timer.isActive():
+            self._preview_timer.stop()
+
+        progress: Optional[QProgressDialog] = None
+        if show_message and self.isVisible() and len(self.items) > 25:
+            progress = QProgressDialog(
+                "Berechne Umbenennungsplan...",
+                "Abbrechen",
+                0,
+                len(self.items) * 2,
+                self,
+            )
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setMinimumDuration(250)
+
+        def _on_plan_progress(done: int, _total: int) -> bool:
+            if progress is not None:
+                progress.setValue(done)
+                QApplication.processEvents()
+                return not progress.wasCanceled()
+            return True
+
+        plan = self._calculate_plan(progress_cb=_on_plan_progress if progress is not None else None)
+        if progress is not None and progress.wasCanceled():
+            progress.close()
+            return
+
         changed_items = [it for it in plan if it.original_path.name != it.new_filename or it.companions]
 
         if not changed_items:
+            if progress is not None:
+                progress.close()
             if show_message and self.isVisible():
                 QMessageBox.information(
                     self,
@@ -370,8 +495,18 @@ class BatchRenameDialog(QDialog):
         failed_count = 0
         error_msgs = []
         newly_created_paths: List[Path] = []
+        base_progress = len(self.items)
 
-        for item in changed_items:
+        if progress is not None:
+            progress.setLabelText(f"Benenne {len(changed_items)} Dateien um...")
+            progress.setMaximum(base_progress + len(changed_items))
+
+        for idx, item in enumerate(changed_items):
+            if progress is not None and idx % 20 == 0:
+                progress.setValue(base_progress + idx)
+                QApplication.processEvents()
+                if progress.wasCanceled():
+                    break
             try:
                 # 1. Rename main file
                 if item.original_path != item.new_path and item.original_path.exists():
@@ -388,6 +523,9 @@ class BatchRenameDialog(QDialog):
             except Exception as e:
                 failed_count += 1
                 error_msgs.append(f"{item.original_path.name}: {e}")
+
+        if progress is not None:
+            progress.close()
 
         # Save pattern to config
         pat = self.edit_pattern.text().strip()
