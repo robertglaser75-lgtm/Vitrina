@@ -21,14 +21,15 @@ from PySide6.QtGui import (
     QPainterPath, QPen, QPixmap, QShortcut, QWheelEvent
 )
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
-    QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QStackedWidget, QVBoxLayout, QWidget
+    QButtonGroup, QComboBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
+    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QProgressBar,
+    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig
 from core.drive_detector import format_size
 from core.external_tools import launch_darktable, launch_topaz_photo
+from core.project import ProjectManager
 from core.thumbnail import generate_thumbnail, load_preview_image
 from core.xmp_sync import sync_pair_xmp
 from gui_qt.key_navigation import (
@@ -400,9 +401,10 @@ class CullingTabView(QWidget):
     """Main view of Tab 2: Sichten & Sortieren."""
     navigate_to_import_requested = Signal()
 
-    def __init__(self, config: AppConfig, parent=None):
+    def __init__(self, config: AppConfig, project_manager: Optional[ProjectManager] = None, parent=None):
         super().__init__(parent)
         self.config = config
+        self.project_manager = project_manager or ProjectManager(config)
         self.items: List[CullingItem] = []
         self.filtered_items: List[CullingItem] = []
         self._current_filter: Optional[CullingFilterCriteria] = None
@@ -748,6 +750,14 @@ class CullingTabView(QWidget):
         self.btn_topaz.clicked.connect(self._launch_topaz)
         layout_ext.addWidget(self.btn_topaz)
 
+        self.btn_add_to_project = QPushButton("+ Projekt [+]")
+        self.btn_add_to_project.setObjectName("cullingToggleFilmstripBtn")
+        self.btn_add_to_project.setIcon(get_folder_icon("#38bdf8", 13))
+        self.btn_add_to_project.setIconSize(QSize(13, 13))
+        self.btn_add_to_project.setToolTip("Aktuelles Bild oder Mehrfachauswahl für das aktive Projekt markieren [+]")
+        self.btn_add_to_project.clicked.connect(self.add_selected_to_project)
+        layout_ext.addWidget(self.btn_add_to_project)
+
         self.btn_apply_reject = QPushButton("Aussortierte verarbeiten")
         self.btn_apply_reject.setObjectName("cullingApplyRejectBtn")
         self.btn_apply_reject.setIcon(get_trash_icon("#f87171", 13))
@@ -917,6 +927,9 @@ class CullingTabView(QWidget):
         self._select_all_shortcut = QShortcut(QKeySequence.StandardKey.SelectAll, self)
         self._select_all_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._select_all_shortcut.activated.connect(self._on_select_all_shortcut)
+        self._project_add_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Plus), self)
+        self._project_add_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._project_add_shortcut.activated.connect(self._on_project_add_shortcut)
 
     def _can_handle_nav_shortcut(self) -> bool:
         from PySide6.QtWidgets import (
@@ -1246,6 +1259,40 @@ class CullingTabView(QWidget):
     def _on_select_all_shortcut(self):
         if self._can_handle_nav_shortcut():
             self.select_all_items()
+
+    def _on_project_add_shortcut(self):
+        if self._can_handle_nav_shortcut():
+            self.add_selected_to_project()
+
+    def add_selected_to_project(self):
+        """Marks the current or selected photos for the active project."""
+        selected = self._selected_items()
+        if not selected:
+            return
+
+        if not self.project_manager.has_active_project:
+            name, ok = QInputDialog.getText(
+                self,
+                "Neues Projekt anlegen",
+                "Es ist noch kein Projekt aktiv.\nProjektname (erstellt einen temporären Ordner im Benutzerverzeichnis):",
+            )
+            if not ok:
+                return
+            self.project_manager.create_project(name)
+
+        paths = [it.jpeg_path or it.primary_path for it in selected]
+        added = self.project_manager.add_items(paths)
+        proj = self.project_manager.project
+        if proj is not None:
+            for idx in self._selected_indices_sorted():
+                self._update_grid_item(idx, self.filtered_items[idx])
+            self._update_selection_badge()
+            win = self.window()
+            if hasattr(win, "statusBar") and win.statusBar():
+                win.statusBar().showMessage(
+                    f"Projekt '{proj.name}': {added} Bild(er) neu markiert (gesamt: {len(proj.marked_paths)}).",
+                    4000,
+                )
 
     def select_all_items(self):
         """Selects all currently filtered items in both grid and filmstrip."""
@@ -1887,6 +1934,10 @@ class CullingTabView(QWidget):
         # Grid view toggle
         elif key == Qt.Key.Key_G:
             self._toggle_grid_view()
+            return
+        # Mark for active project
+        elif key == Qt.Key.Key_Plus:
+            self.add_selected_to_project()
             return
 
         super().keyPressEvent(event)

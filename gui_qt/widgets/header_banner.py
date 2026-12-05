@@ -17,6 +17,7 @@ from gui_qt.styles.icons import (
     get_archive_icon,
     get_culling_icon,
     get_eject_icon,
+    get_folder_icon,
     get_fullscreen_icon,
     get_gear_icon,
     get_help_icon,
@@ -125,13 +126,22 @@ class HeaderBanner(QFrame):
         self.btn_tab_transfer.setCheckable(True)
         self.btn_tab_transfer.setChecked(False)
 
+        self.btn_tab_project = QPushButton("4. Projekt")
+        self.btn_tab_project.setObjectName("headerTabBtn")
+        self.btn_tab_project.setIcon(get_folder_icon())
+        self.btn_tab_project.setIconSize(QSize(16, 16))
+        self.btn_tab_project.setCheckable(True)
+        self.btn_tab_project.setChecked(False)
+
         self.btn_tab_import.clicked.connect(lambda: self.switch_tab(0))
         self.btn_tab_culling.clicked.connect(lambda: self.switch_tab(1))
         self.btn_tab_transfer.clicked.connect(lambda: self.switch_tab(2))
+        self.btn_tab_project.clicked.connect(lambda: self.switch_tab(3))
 
         tabs_box.addWidget(self.btn_tab_import)
         tabs_box.addWidget(self.btn_tab_culling)
         tabs_box.addWidget(self.btn_tab_transfer)
+        tabs_box.addWidget(self.btn_tab_project)
         layout.addLayout(tabs_box)
 
         layout.addSpacing(6)
@@ -346,6 +356,7 @@ class HeaderBanner(QFrame):
         self.btn_tab_import.setIcon(get_import_icon())
         self.btn_tab_culling.setIcon(get_culling_icon())
         self.btn_tab_transfer.setIcon(get_archive_icon())
+        self.btn_tab_project.setIcon(get_folder_icon())
         self.btn_refresh.setIcon(get_refresh_icon())
         self.btn_eject.setIcon(get_eject_icon())
         self.btn_history.setIcon(get_history_icon())
@@ -371,6 +382,7 @@ class HeaderBanner(QFrame):
         self.btn_tab_import.setChecked(tab_idx == 0)
         self.btn_tab_culling.setChecked(tab_idx == 1)
         self.btn_tab_transfer.setChecked(tab_idx == 2)
+        self.btn_tab_project.setChecked(tab_idx == 3)
         self.tab_changed.emit(tab_idx)
 
     def set_compact_mode(self, compact: bool):
@@ -383,6 +395,7 @@ class HeaderBanner(QFrame):
             self.btn_tab_import.setText("1. Import")
             self.btn_tab_culling.setText("2. Sichten")
             self.btn_tab_transfer.setText("3. Sichern")
+            self.btn_tab_project.setText("4. Projekt")
             for btn in [self.btn_refresh, self.btn_eject, self.btn_history, self.btn_help]:
                 btn.setText("")
                 btn.setFixedSize(30, 26)
@@ -391,6 +404,7 @@ class HeaderBanner(QFrame):
             self.btn_tab_import.setText("1. Importieren")
             self.btn_tab_culling.setText("2. Sichten & Sortieren")
             self.btn_tab_transfer.setText("3. Sichern & Archivieren")
+            self.btn_tab_project.setText("4. Projekt")
             self.btn_refresh.setText("Neu laden")
             self.btn_eject.setText("Auswerfen")
             self.btn_history.setText("Historie")

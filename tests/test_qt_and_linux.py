@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.35.0")
+        self.assertEqual(__version__, "0.36.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2556,6 +2556,69 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(tab.selected_indices, {0, 1, 2, 3})
             tab.close()
 
+    def test_project_manager_culling_plus_and_project_tab(self):
+        from core.project import ProjectManager
+        from gui_qt.models.culling_model import CullingItem
+        from gui_qt.views.culling_tab import CullingTabView
+        from gui_qt.views.project_tab import ProjectTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            home_dir = root / "home"
+            src_dir = root / "photos"
+            home_dir.mkdir()
+            src_dir.mkdir()
+
+            items = []
+            for i in range(3):
+                jpg = src_dir / f"IMG_{i:04d}.JPG"
+                raw = src_dir / f"IMG_{i:04d}.CR3"
+                jpg.write_bytes(f"jpg-{i}".encode())
+                raw.write_bytes(f"raw-{i}".encode())
+                items.append(CullingItem(primary_path=raw, companion_path=jpg))
+
+            cfg = AppConfig(culling_root_folder=str(src_dir), target_dir=str(src_dir))
+            pm = ProjectManager(cfg)
+            proj = pm.create_project("CEWE Fotobuch", base_dir=home_dir)
+            self.assertTrue(proj.folder_path.exists())
+            self.assertEqual(proj.folder_path.parent, home_dir)
+
+            culling = CullingTabView(cfg, project_manager=pm)
+            project_tab = ProjectTabView(cfg, project_manager=pm)
+            culling.items = items
+            culling._apply_filter(keep_current=False)
+
+            # Mark items 0 and 2 via CullingTabView (+ action)
+            culling.selected_indices = {0, 2}
+            culling.add_selected_to_project()
+            self.assertEqual(len(proj.marked_paths), 2)
+            self.assertEqual([p.name for p in proj.marked_paths], ["IMG_0000.JPG", "IMG_0002.JPG"])
+            self.assertEqual(project_tab.list_items.count(), 2)
+
+            # Copy marked files to temporary project folder
+            copied, skipped, errors = pm.copy_to_project_folder()
+            self.assertEqual((copied, skipped, errors), (2, 0, []))
+            self.assertTrue((proj.folder_path / "IMG_0000.JPG").exists())
+            self.assertTrue((proj.folder_path / "IMG_0002.JPG").exists())
+
+            # Remove first item from ProjectTabView (also removes copied file)
+            project_tab.list_items.item(0).setSelected(True)
+            project_tab.remove_selected_from_project()
+            self.assertEqual(len(proj.marked_paths), 1)
+            self.assertFalse((proj.folder_path / "IMG_0000.JPG").exists())
+            self.assertTrue((proj.folder_path / "IMG_0002.JPG").exists())
+
+            # Close project and delete temporary folder
+            folder_path = proj.folder_path
+            ok, _msg = pm.close_project(delete_folder=True)
+            self.assertTrue(ok)
+            self.assertFalse(pm.has_active_project)
+            self.assertFalse(folder_path.exists())
+            self.assertEqual(project_tab.list_items.count(), 0)
+
+            culling.close()
+            project_tab.close()
+
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget
 
@@ -3144,11 +3207,12 @@ class TestKeyNavigationAndImageSwitching(unittest.TestCase):
         win = MainWindow()
         win.show()
 
-        # Check that main_workflow_stack has 3 pages: 0 (Import), 1 (Culling), 2 (Transfer)
-        self.assertEqual(win.main_workflow_stack.count(), 3)
+        # Check that main_workflow_stack has 4 pages: 0 (Import), 1 (Culling), 2 (Transfer), 3 (Project)
+        self.assertEqual(win.main_workflow_stack.count(), 4)
         self.assertEqual(win.header_banner.btn_tab_import.isChecked(), True)
         self.assertEqual(win.header_banner.btn_tab_culling.isChecked(), False)
         self.assertEqual(win.header_banner.btn_tab_transfer.isChecked(), False)
+        self.assertEqual(win.header_banner.btn_tab_project.isChecked(), False)
 
         # Switch to tab 2 (Transfer & Archive)
         win.header_banner.switch_tab(2)

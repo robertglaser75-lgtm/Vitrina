@@ -18,6 +18,7 @@ from core.config import AppConfig
 from core.drive_detector import DriveInfo, format_size
 from core.history import ImportHistory
 from core.importer import ImporterEngine, ImportStats, ScanItem
+from core.project import ProjectManager
 from core.version import __version__
 
 from .models.scan_model import ScanTableModel
@@ -27,6 +28,7 @@ from .views.gallery_view import MediaGalleryView
 from .views.single_view import MediaSingleView
 from .views.tree_view import MediaTreeView
 from .views.culling_tab import CullingTabView
+from .views.project_tab import ProjectTabView
 from .views.transfer_tab import TransferTabView
 from .widgets.header_banner import HeaderBanner
 from .widgets.collapsible_box import CollapsibleBox
@@ -92,6 +94,7 @@ class MainWindow(QMainWindow):
             splash.set_status("Erstelle Benutzeroberfläche...", 4, 5)
 
         self._was_maximized_before_fullscreen = False
+        self.project_manager = ProjectManager(self.config)
 
         self._setup_ui()
         self._setup_shortcuts()
@@ -267,12 +270,16 @@ class MainWindow(QMainWindow):
         self.main_workflow_stack.addWidget(self.import_page_widget)
 
         # Page 1: Culling & Review Workflow (Tab 2)
-        self.culling_tab_view = CullingTabView(self.config)
+        self.culling_tab_view = CullingTabView(self.config, project_manager=self.project_manager)
         self.main_workflow_stack.addWidget(self.culling_tab_view)
 
         # Page 2: Transfer & Archive Workflow (Tab 3)
         self.transfer_tab_view = TransferTabView(self.config)
         self.main_workflow_stack.addWidget(self.transfer_tab_view)
+
+        # Page 3: Project Collection Workflow (Tab 4)
+        self.project_tab_view = ProjectTabView(self.config, project_manager=self.project_manager)
+        self.main_workflow_stack.addWidget(self.project_tab_view)
 
         main_layout.addWidget(self.main_workflow_stack, stretch=1)
 
@@ -407,6 +414,9 @@ class MainWindow(QMainWindow):
         elif tab_idx == 2:
             self.transfer_tab_view.refresh_defaults()
             self.status_bar.showMessage("Sichern & Archivieren aktiv: Bilder zum NAS / Speicher übertragen oder archivieren.", 5000)
+        elif tab_idx == 3:
+            self.project_tab_view.refresh()
+            self.status_bar.showMessage("Projekt-Ansicht aktiv: Markierte Bilder in temporären Ordner kopieren oder Projekt schließen.", 5000)
         else:
             self.status_bar.showMessage("Import-Arbeitsbereich aktiv.", 3000)
 

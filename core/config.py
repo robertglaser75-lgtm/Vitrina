@@ -197,6 +197,10 @@ class AppConfig:
     rename_file_pattern: str = "{YYYY}-{MM}-{DD}_{hh}-{mm}-{ss}_{camera}_{orig_name}"
     default_file_pattern: str = "{YYYY}-{MM}-{DD}_{hh}-{mm}-{ss}_{camera}_{orig_name}"
     default_folder_pattern: str = "{YYYY}/{YYYY}-{MM}-{DD}"
+    # Aktives Projekt (Temporärer Sammelordner im Home-Verzeichnis)
+    active_project_name: str = ""
+    active_project_dir: str = ""
+    active_project_files: List[str] = field(default_factory=list)
 
     def apply_profile(self, name: str) -> bool:
         """Applies configuration settings from a profile by name."""
