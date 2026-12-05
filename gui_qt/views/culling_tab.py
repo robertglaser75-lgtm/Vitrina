@@ -16,10 +16,14 @@ from typing import Dict, List, Optional, Set, Tuple
 from PIL import Image
 
 from PySide6.QtCore import Qt, Signal, QSize, QTimer, QEasingCurve, QPropertyAnimation, QThreadPool
-from PySide6.QtGui import QColor, QFont, QImage, QKeyEvent, QPainter, QPainterPath, QPen, QPixmap, QWheelEvent
+from PySide6.QtGui import (
+    QColor, QFont, QIcon, QImage, QKeyEvent, QKeySequence, QPainter,
+    QPainterPath, QPen, QPixmap, QShortcut, QWheelEvent
+)
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
-    QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSplitter, QVBoxLayout, QWidget
+    QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+    QSizePolicy, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig
@@ -186,6 +190,7 @@ class FilmstripBar(QScrollArea):
     """Horizontal filmstrip showing card thumbnails, star ratings, and rejection status."""
     item_clicked = Signal(int)
     item_double_clicked = Signal(int)
+    selection_changed = Signal(list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -208,6 +213,8 @@ class FilmstripBar(QScrollArea):
         self._thumb_signals = ThumbnailSignals()
         self._thumb_signals.thumbnail_ready.connect(self._on_thumbnail_ready)
         self.current_idx: int = -1
+        self.selected_indices: Set[int] = set()
+        self._anchor_idx: int = -1
 
     def _on_thumbnail_ready(self, path_str: str, qimage: QImage):
         self._pending_thumb_tasks.discard(path_str)
@@ -245,19 +252,74 @@ class FilmstripBar(QScrollArea):
         self.layout_strip.addStretch()
         self.set_current_index(current_idx)
 
-    def set_current_index(self, idx: int):
-        self.current_idx = idx
+    def _refresh_card_styles(self):
         for i, card in enumerate(self._item_cards):
-            is_active = (i == idx)
+            is_active = (i == self.current_idx)
+            is_selected = (i in self.selected_indices)
             card.setProperty("active", is_active)
+            card.setProperty("selected", is_selected)
             card.style().unpolish(card)
             card.style().polish(card)
             card.update()
+
+    def set_current_index(self, idx: int, preserve_selection: bool = False):
+        self.current_idx = idx
+        if not preserve_selection:
+            self.selected_indices = {idx} if 0 <= idx < len(self._item_cards) else set()
+            self._anchor_idx = idx if 0 <= idx < len(self._item_cards) else -1
+        self._refresh_card_styles()
 
         # Ensure active card is visible in scroll area
         if 0 <= idx < len(self._item_cards):
             card = self._item_cards[idx]
             self.ensureWidgetVisible(card, 100, 0)
+
+    def set_selection(self, indices: Set[int], current_idx: Optional[int] = None):
+        valid = {i for i in indices if 0 <= i < len(self._item_cards)}
+        self.selected_indices = valid
+        if current_idx is not None and 0 <= current_idx < len(self._item_cards):
+            self.current_idx = current_idx
+        elif valid and self.current_idx not in valid:
+            self.current_idx = min(valid)
+        self._refresh_card_styles()
+
+    def select_all(self):
+        self.selected_indices = set(range(len(self._item_cards)))
+        if self._item_cards and self.current_idx < 0:
+            self.current_idx = 0
+        self._refresh_card_styles()
+        self.selection_changed.emit(sorted(self.selected_indices))
+
+    def _on_card_pressed(self, event, idx: int):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        mods = event.modifiers()
+        if mods & Qt.KeyboardModifier.ShiftModifier and self._anchor_idx >= 0:
+            lo, hi = min(self._anchor_idx, idx), max(self._anchor_idx, idx)
+            rng = set(range(lo, hi + 1))
+            if mods & Qt.KeyboardModifier.ControlModifier:
+                self.selected_indices |= rng
+            else:
+                self.selected_indices = rng
+            self.current_idx = idx
+        elif mods & Qt.KeyboardModifier.ControlModifier:
+            if idx in self.selected_indices:
+                if len(self.selected_indices) > 1:
+                    self.selected_indices.discard(idx)
+                    if self.current_idx == idx:
+                        self.current_idx = max(self.selected_indices)
+            else:
+                self.selected_indices.add(idx)
+                self.current_idx = idx
+            self._anchor_idx = idx
+        else:
+            self.selected_indices = {idx}
+            self._anchor_idx = idx
+            self.current_idx = idx
+
+        self._refresh_card_styles()
+        self.selection_changed.emit(sorted(self.selected_indices))
+        self.item_clicked.emit(self.current_idx)
 
     def update_card(self, idx: int, item: CullingItem):
         if 0 <= idx < len(self._item_cards):
@@ -329,7 +391,7 @@ class FilmstripBar(QScrollArea):
             lbl_info.setStyleSheet("color: #64748b; font-size: 10px;")
         layout.addWidget(lbl_info)
 
-        card.mousePressEvent = lambda e, i=idx: self.item_clicked.emit(i)
+        card.mousePressEvent = lambda e, i=idx: self._on_card_pressed(e, i)
         card.mouseDoubleClickEvent = lambda e, i=idx: self.item_double_clicked.emit(i) if e.button() == Qt.MouseButton.LeftButton else None
         return card
 
@@ -345,6 +407,10 @@ class CullingTabView(QWidget):
         self.filtered_items: List[CullingItem] = []
         self._current_filter: Optional[CullingFilterCriteria] = None
         self.current_idx: int = -1
+        self.selected_indices: Set[int] = set()
+        self._grid_thumb_map: Dict[str, List[int]] = {}
+        self._grid_thumb_signals = ThumbnailSignals()
+        self._grid_thumb_signals.thumbnail_ready.connect(self._on_grid_thumbnail_ready)
         self.current_folder: Optional[Path] = None
         self._scan_worker: Optional[CullingScanWorker] = None
 
@@ -752,7 +818,21 @@ class CullingTabView(QWidget):
         self.lbl_canvas_meta.setVisible(False)
         strip_layout.addWidget(self.lbl_canvas_meta)
 
+        self.lbl_selection_badge = QLabel("")
+        self.lbl_selection_badge.setStyleSheet(
+            "background-color: #312e81; color: #c7d2fe; border: 1px solid #6366f1; "
+            "border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600;"
+        )
+        self.lbl_selection_badge.setVisible(False)
+        strip_layout.addWidget(self.lbl_selection_badge)
+
         strip_layout.addStretch()
+
+        self.btn_toggle_grid = QPushButton("Raster [G]")
+        self.btn_toggle_grid.setObjectName("cullingToggleFilmstripBtn")
+        self.btn_toggle_grid.setToolTip("Zwischen Einzelbild- und Rasteransicht mit Mehrfachauswahl wechseln [G]")
+        self.btn_toggle_grid.clicked.connect(self._toggle_grid_view)
+        strip_layout.addWidget(self.btn_toggle_grid)
 
         self.btn_toggle_filter = QPushButton("Filter")
         self.btn_toggle_filter.setObjectName("cullingToggleFilmstripBtn")
@@ -772,16 +852,36 @@ class CullingTabView(QWidget):
 
         workspace_layout.addWidget(top_strip)
 
-        # Canvas: Takes all remaining vertical height!
+        # Workspace Stack: Single Canvas (0) & Multi-select Thumbnail Grid (1)
+        self.workspace_stack = QStackedWidget(self)
+
         self.canvas = CullingCanvasWidget(self)
         self.canvas.toggle_zoom_requested.connect(self._update_zoom_btn_text)
         self.canvas.open_fullscreen_requested.connect(self._open_fullscreen_preview)
-        workspace_layout.addWidget(self.canvas, stretch=1)
+        self.workspace_stack.addWidget(self.canvas)
+
+        self.grid_list = QListWidget(self)
+        self.grid_list.setObjectName("cullingGridList")
+        self.grid_list.setViewMode(QListWidget.ViewMode.IconMode)
+        self.grid_list.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.grid_list.setMovement(QListWidget.Movement.Static)
+        self.grid_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self.grid_list.setIconSize(QSize(160, 120))
+        self.grid_list.setGridSize(QSize(184, 168))
+        self.grid_list.setSpacing(8)
+        self.grid_list.setWordWrap(True)
+        self.grid_list.setUniformItemSizes(True)
+        self.grid_list.itemSelectionChanged.connect(self._on_grid_selection_changed)
+        self.grid_list.itemDoubleClicked.connect(self._on_grid_item_double_clicked)
+        self.workspace_stack.addWidget(self.grid_list)
+
+        workspace_layout.addWidget(self.workspace_stack, stretch=1)
 
         # Filmstrip Bar: Docked at bottom (can be collapsed with T)
         self.filmstrip = FilmstripBar(self)
         self.filmstrip.setVisible(is_strip_vis)
         self.filmstrip.item_clicked.connect(self._on_filmstrip_item_clicked)
+        self.filmstrip.selection_changed.connect(self._on_filmstrip_selection_changed)
         self.filmstrip.item_double_clicked.connect(self._open_fullscreen_preview_at_index)
         workspace_layout.addWidget(self.filmstrip)
 
@@ -814,6 +914,9 @@ class CullingTabView(QWidget):
             get_scheme=lambda: self.config.navigation_scheme if self.config else DEFAULT_NAVIGATION_SCHEME,
             can_handle=self._can_handle_nav_shortcut,
         )
+        self._select_all_shortcut = QShortcut(QKeySequence.StandardKey.SelectAll, self)
+        self._select_all_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._select_all_shortcut.activated.connect(self._on_select_all_shortcut)
 
     def _can_handle_nav_shortcut(self) -> bool:
         from PySide6.QtWidgets import (
@@ -1042,11 +1145,16 @@ class CullingTabView(QWidget):
             new_idx = 0
             if keep_current and current_item and current_item in self.filtered_items:
                 new_idx = self.filtered_items.index(current_item)
+            self.selected_indices = {new_idx}
             self.filmstrip.set_items(self.filtered_items, new_idx)
+            self._populate_grid_list()
             self.set_current_index(new_idx)
         else:
             self.current_idx = -1
+            self.selected_indices.clear()
             self.filmstrip.set_items([], -1)
+            self._populate_grid_list()
+            self._update_selection_badge()
             self.canvas.show_placeholder("🔍", "Keine Fotos entsprechen dem Filter", "Passen Sie die Filterkriterien im linken Dock an")
             self.lbl_active_name.setText("Keine Fotos entsprechen dem Filter")
             self.lbl_active_name.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 500;")
@@ -1115,14 +1223,149 @@ class CullingTabView(QWidget):
         if folder:
             self.load_folder(Path(folder))
 
-    def set_current_index(self, idx: int):
+    def set_current_index(self, idx: int, preserve_selection: bool = False):
         if not self.filtered_items or not (0 <= idx < len(self.filtered_items)):
             self.current_idx = -1
+            self.selected_indices.clear()
             self.canvas.set_pixmap(None)
+            self._update_selection_badge()
             return
         self.current_idx = idx
-        self.filmstrip.set_current_index(idx)
+        if not preserve_selection:
+            self.selected_indices = {idx}
+        self.filmstrip.set_current_index(idx, preserve_selection=preserve_selection)
+        self._sync_grid_selection_from_state()
+        self._update_selection_badge()
         self._render_current_item()
+
+    def _toggle_grid_view(self):
+        is_grid = (self.workspace_stack.currentIndex() == 1)
+        self.workspace_stack.setCurrentIndex(0 if is_grid else 1)
+        self.btn_toggle_grid.setText("Raster [G]" if is_grid else "Einzelbild [G]")
+
+    def _on_select_all_shortcut(self):
+        if self._can_handle_nav_shortcut():
+            self.select_all_items()
+
+    def select_all_items(self):
+        """Selects all currently filtered items in both grid and filmstrip."""
+        if not self.filtered_items:
+            return
+        self.selected_indices = set(range(len(self.filtered_items)))
+        if self.current_idx < 0:
+            self.current_idx = 0
+        self.filmstrip.set_selection(self.selected_indices, self.current_idx)
+        self._sync_grid_selection_from_state()
+        self._update_selection_badge()
+
+    def _update_selection_badge(self):
+        if not hasattr(self, "lbl_selection_badge"):
+            return
+        cnt = len(self.selected_indices)
+        if cnt > 1:
+            self.lbl_selection_badge.setText(f"{cnt} ausgewählt")
+            self.lbl_selection_badge.setVisible(True)
+        else:
+            self.lbl_selection_badge.setVisible(False)
+
+    @staticmethod
+    def _format_grid_item_text(it: CullingItem) -> str:
+        stars = "★" * it.rating if it.rating > 0 else ""
+        rej = " [X]" if it.is_rejected else ""
+        _, _, wf_sym = it.workflow_status_info
+        wf = f" {wf_sym}" if wf_sym != "⚪" else ""
+        meta = f"{stars}{rej}{wf}".strip()
+        return f"{it.primary_path.name}\n{meta}" if meta else it.primary_path.name
+
+    def _populate_grid_list(self):
+        if not hasattr(self, "grid_list"):
+            return
+        self.grid_list.blockSignals(True)
+        self.grid_list.clear()
+        self._grid_thumb_map.clear()
+
+        for idx, it in enumerate(self.filtered_items):
+            l_item = QListWidgetItem(self._format_grid_item_text(it))
+            l_item.setData(Qt.ItemDataRole.UserRole, idx)
+            p_str = str(it.current_display_path)
+            if p_str in self.filmstrip._thumb_cache:
+                l_item.setIcon(QIcon(self.filmstrip._thumb_cache[p_str]))
+            else:
+                self._grid_thumb_map.setdefault(p_str, []).append(idx)
+                if p_str not in self.filmstrip._pending_thumb_tasks:
+                    task = ThumbnailTask(
+                        path=it.current_display_path,
+                        key_path=p_str,
+                        signals=self._grid_thumb_signals,
+                        max_size=(320, 240),
+                    )
+                    QThreadPool.globalInstance().start(task)
+            self.grid_list.addItem(l_item)
+
+        self.grid_list.blockSignals(False)
+        self._sync_grid_selection_from_state()
+
+    def _on_grid_thumbnail_ready(self, path_str: str, qimage: QImage):
+        if not qimage or qimage.isNull() or not hasattr(self, "grid_list"):
+            return
+        pix = QPixmap.fromImage(qimage).scaled(
+            160, 120,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        icon = QIcon(pix)
+        for idx in self._grid_thumb_map.pop(path_str, []):
+            l_item = self.grid_list.item(idx)
+            if l_item is not None:
+                l_item.setIcon(icon)
+
+    def _update_grid_item(self, idx: int, item: CullingItem):
+        if hasattr(self, "grid_list") and 0 <= idx < self.grid_list.count():
+            l_item = self.grid_list.item(idx)
+            if l_item is not None:
+                l_item.setText(self._format_grid_item_text(item))
+
+    def _sync_grid_selection_from_state(self):
+        if not hasattr(self, "grid_list"):
+            return
+        self.grid_list.blockSignals(True)
+        for i in range(self.grid_list.count()):
+            l_item = self.grid_list.item(i)
+            if l_item is not None:
+                l_item.setSelected(i in self.selected_indices)
+        if 0 <= self.current_idx < self.grid_list.count():
+            self.grid_list.setCurrentRow(self.current_idx)
+        self.grid_list.blockSignals(False)
+
+    def _on_grid_selection_changed(self):
+        sel_rows = {self.grid_list.row(it) for it in self.grid_list.selectedItems()}
+        if not sel_rows:
+            return
+        self.selected_indices = sel_rows
+        cur_row = self.grid_list.currentRow()
+        if cur_row in sel_rows:
+            self.current_idx = cur_row
+        else:
+            self.current_idx = min(sel_rows)
+        self.filmstrip.set_selection(self.selected_indices, self.current_idx)
+        self._update_selection_badge()
+        self._render_current_item()
+
+    def _on_grid_item_double_clicked(self, l_item: QListWidgetItem):
+        idx = self.grid_list.row(l_item)
+        if 0 <= idx < len(self.filtered_items):
+            self.set_current_index(idx)
+            if self.workspace_stack.currentIndex() == 1:
+                self._toggle_grid_view()
+
+    def _selected_indices_sorted(self) -> List[int]:
+        valid = sorted(i for i in self.selected_indices if 0 <= i < len(self.filtered_items))
+        if not valid and 0 <= self.current_idx < len(self.filtered_items):
+            return [self.current_idx]
+        return valid
+
+    def _selected_items(self) -> List[CullingItem]:
+        return [self.filtered_items[i] for i in self._selected_indices_sorted()]
 
     def apply_config(self):
         """Applies updated configuration options, navigation keys, and re-renders active photo."""
@@ -1335,70 +1578,55 @@ class CullingTabView(QWidget):
         if self._current_filter and self._current_filter.is_active():
             self._apply_filter(keep_current=True)
 
-    def set_current_rating(self, stars: int):
-        if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
+    def _apply_to_selected(self, mutator):
+        indices = self._selected_indices_sorted()
+        if not indices:
             return
-        it = self.filtered_items[self.current_idx]
-        it.rating = stars
-        if stars > 0:
-            it.is_rejected = False
-        sync_pair_xmp(it.primary_path, it.companion_path, rating=it.rating, label=it.color_label, is_rejected=it.is_rejected, workflow_status=it.workflow_status)
-        self.filmstrip.update_card(self.current_idx, it)
+        for idx in indices:
+            it = self.filtered_items[idx]
+            mutator(it)
+            sync_pair_xmp(
+                it.primary_path,
+                it.companion_path,
+                rating=it.rating,
+                label=it.color_label,
+                is_rejected=it.is_rejected,
+                workflow_status=it.workflow_status,
+            )
+            self.filmstrip.update_card(idx, it)
+            self._update_grid_item(idx, it)
         self._render_current_item()
         self._update_stats_label()
         self._reapply_filter_if_needed()
+
+    def set_current_rating(self, stars: int):
+        def _mutate(it: CullingItem):
+            it.rating = stars
+            if stars > 0:
+                it.is_rejected = False
+        self._apply_to_selected(_mutate)
 
     def _toggle_pick(self):
-        if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
-            return
-        it = self.filtered_items[self.current_idx]
-        it.is_picked = not it.is_picked
-        if it.is_picked:
-            it.is_rejected = False
-            if it.rating == 0:
-                it.rating = 3
-        sync_pair_xmp(it.primary_path, it.companion_path, rating=it.rating, label=it.color_label, is_rejected=it.is_rejected, workflow_status=it.workflow_status)
-        self.filmstrip.update_card(self.current_idx, it)
-        self._render_current_item()
-        self._update_stats_label()
-        self._reapply_filter_if_needed()
+        def _mutate(it: CullingItem):
+            it.is_picked = not it.is_picked
+            if it.is_picked:
+                it.is_rejected = False
+                if it.rating == 0:
+                    it.rating = 3
+        self._apply_to_selected(_mutate)
 
     def _toggle_reject(self):
-        if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
-            return
-        it = self.filtered_items[self.current_idx]
-        it.is_rejected = not it.is_rejected
-        if it.is_rejected:
-            it.is_picked = False
-            it.rating = 0
-        sync_pair_xmp(it.primary_path, it.companion_path, rating=it.rating, label=it.color_label, is_rejected=it.is_rejected, workflow_status=it.workflow_status)
-        self.filmstrip.update_card(self.current_idx, it)
-        self._render_current_item()
-        self._update_stats_label()
-        self._reapply_filter_if_needed()
+        def _mutate(it: CullingItem):
+            it.is_rejected = not it.is_rejected
+            if it.is_rejected:
+                it.is_picked = False
+                it.rating = 0
+        self._apply_to_selected(_mutate)
 
     def set_workflow_status(self, status: str):
-        if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
-            return
-        it = self.filtered_items[self.current_idx]
-        # Toggle off back to UNCHECKED if clicking the same active status
-        if it.workflow_status == status:
-            it.workflow_status = "UNCHECKED"
-        else:
-            it.workflow_status = status
-
-        sync_pair_xmp(
-            it.primary_path,
-            it.companion_path,
-            rating=it.rating,
-            label=it.color_label,
-            is_rejected=it.is_rejected,
-            workflow_status=it.workflow_status
-        )
-        self.filmstrip.update_card(self.current_idx, it)
-        self._render_current_item()
-        self._update_stats_label()
-        self._reapply_filter_if_needed()
+        def _mutate(it: CullingItem):
+            it.workflow_status = "UNCHECKED" if it.workflow_status == status else status
+        self._apply_to_selected(_mutate)
 
     def _toggle_raw_jpg_view(self):
         if not self.filtered_items or not (0 <= self.current_idx < len(self.filtered_items)):
@@ -1476,7 +1704,12 @@ class CullingTabView(QWidget):
             self.set_current_index(self.current_idx + 1)
 
     def _on_filmstrip_item_clicked(self, idx: int):
-        self.set_current_index(idx)
+        self.set_current_index(idx, preserve_selection=True)
+
+    def _on_filmstrip_selection_changed(self, indices: List[int]):
+        self.selected_indices = set(indices)
+        self._sync_grid_selection_from_state()
+        self._update_selection_badge()
 
     def _on_ext_scope_changed(self):
         """Persists the external editor target scope ('current' or 'all')."""
@@ -1488,12 +1721,13 @@ class CullingTabView(QWidget):
             pass
 
     def _collect_external_targets(self, scope: Optional[str] = None) -> List[CullingItem]:
-        """Collects target items for external editors ('current' photo or 'all' in directory)."""
+        """Collects target items for external editors ('current' selection or 'all' in directory)."""
         active_scope = (scope or self.combo_ext_scope.currentData() or getattr(self.config, "culling_external_scope", "current")).lower()
         if active_scope == "all":
             return [it for it in self.items if not it.is_rejected]
-        if 0 <= self.current_idx < len(self.filtered_items):
-            return [self.filtered_items[self.current_idx]]
+        selected = self._selected_items()
+        if selected:
+            return selected
         if 0 <= self.current_idx < len(self.items):
             return [self.items[self.current_idx]]
         return []
@@ -1649,6 +1883,10 @@ class CullingTabView(QWidget):
         # Filmstrip toggle
         elif key == Qt.Key.Key_T:
             self._toggle_filmstrip()
+            return
+        # Grid view toggle
+        elif key == Qt.Key.Key_G:
+            self._toggle_grid_view()
             return
 
         super().keyPressEvent(event)

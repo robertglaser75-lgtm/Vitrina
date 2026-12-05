@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.35.0] - 2026-12-05
+
+### Hinzugefügt
+- **Mehrfachauswahl im Ansichtsfenster von *Sichten & Sortieren* (`culling_tab.py`, `dark_fluent.qss`, `light_fluent.qss`):**
+  - Neue umschaltbare **Rasteransicht (`Raster [G]` / `Einzelbild [G]`)** im Ansichtsfenster mit `ExtendedSelection` (Gummiband-Rahmen, `Strg+Klick`, `Shift+Klick`, `Strg+A`).
+  - Auch im **Filmstreifen** (`FilmstripBar`) sind Mehrfachauswahlen per `Strg+Klick`, `Shift+Klick` und `Strg+A` möglich und bleiben synchron mit dem Raster und dem Auswahl-Badge.
+  - Bewertungen (`0`–`5`), Pick (`P`), Ablehnen (`X`), Workflow-Status (`Q`/`B`/`E`) sowie die Übergabe an externe Editoren (Darktable / Topaz Photo bei Scope *„Aktuelle Auswahl“*) werden automatisch auf alle ausgewählten Bilder angewandt.
+
 ## [0.34.36] - 2026-12-04
 
 ### Behoben

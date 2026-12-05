@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.34.36")
+        self.assertEqual(__version__, "0.35.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2507,6 +2507,54 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertIsNotNone(thumb)
             self.assertIsNotNone(prev)
             self.assertEqual((prev.width(), prev.height()) if callable(getattr(prev, "width", None)) else prev.size, (64, 48))
+
+    def test_culling_multi_selection_grid_filmstrip_and_batch_actions(self):
+        from gui_qt.models.culling_model import CullingItem
+        from gui_qt.views.culling_tab import CullingTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            items = []
+            for i in range(4):
+                jpg = root / f"IMG_{i:04d}.JPG"
+                raw = root / f"IMG_{i:04d}.CR3"
+                jpg.write_bytes(b"jpg")
+                raw.write_bytes(b"raw")
+                items.append(CullingItem(primary_path=raw, companion_path=jpg))
+
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root))
+            tab = CullingTabView(cfg)
+            tab.items = items
+            tab._apply_filter(keep_current=False)
+
+            # Toggle into Grid view in the workspace
+            tab._toggle_grid_view()
+            self.assertEqual(tab.workspace_stack.currentIndex(), 1)
+            self.assertEqual(tab.grid_list.count(), 4)
+
+            # Select items 0 and 2 in grid_list
+            tab.grid_list.item(0).setSelected(True)
+            tab.grid_list.item(2).setSelected(True)
+            self.assertEqual(tab.selected_indices, {0, 2})
+            self.assertEqual(tab.filmstrip.selected_indices, {0, 2})
+
+            # Apply rating & workflow status to all selected items
+            tab.set_current_rating(4)
+            tab.set_workflow_status("SOOC_OK")
+            self.assertEqual(items[0].rating, 4)
+            self.assertEqual(items[2].rating, 4)
+            self.assertEqual(items[1].rating, 0)
+            self.assertEqual(items[0].workflow_status, "SOOC_OK")
+            self.assertEqual(items[2].workflow_status, "SOOC_OK")
+
+            # External editor target collection uses multi-selection
+            targets = tab._collect_external_targets(scope="current")
+            self.assertEqual([t.primary_path.name for t in targets], ["IMG_0000.CR3", "IMG_0002.CR3"])
+
+            # Ctrl+A / select_all_items selects all 4 items
+            tab.select_all_items()
+            self.assertEqual(tab.selected_indices, {0, 1, 2, 3})
+            tab.close()
 
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget

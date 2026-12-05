@@ -1297,9 +1297,32 @@ QFrame#filmstripCard {
 QFrame#filmstripCard:hover {
     border-color: #38bdf8;
 }
+QFrame#filmstripCard[selected="true"] {
+    border: 2px solid #818cf8;
+    background-color: #1e1b4b;
+}
 QFrame#filmstripCard[active="true"] {
     border: 2px solid #38bdf8;
     background-color: #0c4a6e;
+}
+QListWidget#cullingGridList {
+    background-color: #090d16;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 6px;
+    color: #e2e8f0;
+}
+QListWidget#cullingGridList::item {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px;
+    margin: 2px;
+}
+QListWidget#cullingGridList::item:selected {
+    background-color: #0c4a6e;
+    border: 2px solid #38bdf8;
+    color: #f8fafc;
 }
 
 /* GroupBox & Settings Dialog (Dark Mode) */
