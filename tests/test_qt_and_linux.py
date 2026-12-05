@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.36.0")
+        self.assertEqual(__version__, "0.36.1")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2594,6 +2594,19 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(len(proj.marked_paths), 2)
             self.assertEqual([p.name for p in proj.marked_paths], ["IMG_0000.JPG", "IMG_0002.JPG"])
             self.assertEqual(project_tab.list_items.count(), 2)
+            self.assertGreaterEqual(project_tab.list_items.item(0).sizeHint().height(), 200)
+
+            # Preview size selector adjusts tile/icon geometry & persists to config
+            idx_large = project_tab.combo_preview_size.findData(340)
+            project_tab.combo_preview_size.setCurrentIndex(idx_large)
+            self.assertEqual(cfg.project_preview_size, 340)
+            self.assertEqual(project_tab.list_items.iconSize().width(), 340)
+
+            # Toggle between grid and single-image view
+            project_tab.toggle_view_mode()
+            self.assertEqual(project_tab.view_stack.currentIndex(), 1)
+            project_tab.toggle_view_mode()
+            self.assertEqual(project_tab.view_stack.currentIndex(), 0)
 
             # Copy marked files to temporary project folder
             copied, skipped, errors = pm.copy_to_project_folder()
