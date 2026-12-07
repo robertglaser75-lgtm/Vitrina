@@ -724,17 +724,10 @@ class CullingTabView(QWidget):
         lbl_sec_ext.setStyleSheet("font-size: 11px; font-weight: bold;")
         layout_ext.addWidget(lbl_sec_ext)
 
-        self.combo_ext_scope = QComboBox()
-        self.combo_ext_scope.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.combo_ext_scope.setMinimumContentsLength(8)
-        self.combo_ext_scope.addItem("Nur aktuelles Bild", "current")
-        self.combo_ext_scope.addItem("Alle im Verzeichnis", "all")
-        self.combo_ext_scope.setToolTip("Auswahl, ob nur das aktuelle Foto oder alle Fotos im Verzeichnis an Darktable/Topaz übergeben werden")
-        saved_ext_scope = getattr(self.config, "culling_external_scope", "current")
-        idx_ext = self.combo_ext_scope.findData(saved_ext_scope)
-        self.combo_ext_scope.setCurrentIndex(max(0, idx_ext))
-        self.combo_ext_scope.currentIndexChanged.connect(self._on_ext_scope_changed)
-        layout_ext.addWidget(self.combo_ext_scope)
+        self.lbl_ext_selected = QLabel("Ausgewählt: –")
+        self.lbl_ext_selected.setStyleSheet("color: #a1a1aa; font-size: 11px; font-weight: 600;")
+        self.lbl_ext_selected.setToolTip("Anzahl der aktuell ausgewählten Bilder, die beim Klick auf Darktable/Topaz übergeben werden")
+        layout_ext.addWidget(self.lbl_ext_selected)
 
         self.btn_darktable = QPushButton("Darktable (RAW) [Strg+D]")
         self.btn_darktable.setObjectName("cullingDarktableBtn")
@@ -1320,9 +1313,14 @@ class CullingTabView(QWidget):
         self._update_selection_badge()
 
     def _update_selection_badge(self):
+        cnt = len(self._selected_indices_sorted())
+        if hasattr(self, "lbl_ext_selected"):
+            if cnt > 0:
+                self.lbl_ext_selected.setText(f"Ausgewählt: {cnt} Bild{'er' if cnt != 1 else ''}")
+            else:
+                self.lbl_ext_selected.setText("Ausgewählt: –")
         if not hasattr(self, "lbl_selection_badge"):
             return
-        cnt = len(self.selected_indices)
         if cnt > 1:
             self.lbl_selection_badge.setText(f"{cnt} ausgewählt")
             self.lbl_selection_badge.setVisible(True)
@@ -1772,19 +1770,9 @@ class CullingTabView(QWidget):
         self._sync_grid_selection_from_state()
         self._update_selection_badge()
 
-    def _on_ext_scope_changed(self):
-        """Persists the external editor target scope ('current' or 'all')."""
-        scope = self.combo_ext_scope.currentData() or "current"
-        self.config.culling_external_scope = scope
-        try:
-            self.config.save()
-        except Exception:
-            pass
-
     def _collect_external_targets(self, scope: Optional[str] = None) -> List[CullingItem]:
-        """Collects target items for external editors ('current' selection or 'all' in directory)."""
-        active_scope = (scope or self.combo_ext_scope.currentData() or getattr(self.config, "culling_external_scope", "current")).lower()
-        if active_scope == "all":
+        """Collects the currently selected items for external editors."""
+        if scope and scope.lower() == "all":
             return [it for it in self.items if not it.is_rejected]
         selected = self._selected_items()
         if selected:

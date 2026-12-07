@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.37.4] - 2026-12-07
+
+### Geändert
+- **Kompakte, nummernlose Tab-Buttons (`header_banner.py`):** Die vier Haupt-Tabs sind nun einheitlich als **Import**, **Sichten**, **Sichern** und **Projekt** beschriftet (inkl. Icons auch auf Laptop-Bildschirmen vollständig sichtbar).
+- **Externe Editoren in *Sichten* (`culling_tab.py`):** Das Dropdown *„Nur aktuelles Bild / Alle im Verzeichnis“* wurde durch die Live-Anzeige **„Ausgewählt: …“** ersetzt; Darktable und Topaz Photo verarbeiten beim Klick automatisch die aktuell ausgewählten Bilder.
+
 ## [0.37.2] - 2026-12-07
 
 ### Behoben

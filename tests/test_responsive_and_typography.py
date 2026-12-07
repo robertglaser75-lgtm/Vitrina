@@ -61,21 +61,27 @@ class TestHeaderBannerCompactMode(unittest.TestCase):
         # Standard desktop mode
         banner.set_compact_mode(False)
         self.assertEqual(banner.lbl_drive.text(), "Speicherkarte / Laufwerk:")
-        self.assertEqual(banner.btn_tab_import.text(), "1. Importieren")
+        self.assertEqual(banner.btn_tab_import.text(), "Import")
+        self.assertEqual(banner.btn_tab_culling.text(), "Sichten")
+        self.assertEqual(banner.btn_tab_transfer.text(), "Sichern")
+        self.assertEqual(banner.btn_tab_project.text(), "Projekt")
         self.assertEqual(banner.btn_refresh.text(), "Neu laden")
         self.assertEqual(banner.btn_help.text(), "Hilfe")
 
         # Compact laptop mode (< 1180px)
         banner.set_compact_mode(True)
         self.assertEqual(banner.lbl_drive.text(), "Quelle:")
-        self.assertEqual(banner.btn_tab_import.text(), "1. Import")
+        self.assertEqual(banner.btn_tab_import.text(), "Import")
+        self.assertEqual(banner.btn_tab_culling.text(), "Sichten")
+        self.assertEqual(banner.btn_tab_transfer.text(), "Sichern")
+        self.assertEqual(banner.btn_tab_project.text(), "Projekt")
         self.assertEqual(banner.btn_refresh.text(), "")
         self.assertEqual(banner.btn_help.text(), "")
 
         # Restore
         banner.set_compact_mode(False)
         self.assertEqual(banner.lbl_drive.text(), "Speicherkarte / Laufwerk:")
-        self.assertEqual(banner.btn_tab_import.text(), "1. Importieren")
+        self.assertEqual(banner.btn_tab_import.text(), "Import")
         banner.close()
 
 

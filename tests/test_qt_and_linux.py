@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.37.2")
+        self.assertEqual(__version__, "0.37.4")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1999,19 +1999,21 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             ]
             ct.filtered_items = list(ct.items)
             ct.current_idx = 0
+            ct.selected_indices = {0}
+            ct._update_selection_badge()
+            self.assertEqual(ct.lbl_ext_selected.text(), "Ausgewählt: 1 Bild")
 
-            # 1. Default scope = "current": passes only current item
+            # 1. Single selection: passes only selected item
             with patch("gui_qt.views.culling_tab.launch_darktable", return_value=(True, "ok")) as mock_dt, \
                  patch("gui_qt.views.culling_tab.QMessageBox.information"):
                 ct._launch_darktable()
                 mock_dt.assert_called_once()
                 self.assertEqual(mock_dt.call_args[0][0], [r1])
 
-            # 2. Scope = "all": passes all non-rejected items in directory
-            idx_all = ct.combo_ext_scope.findData("all")
-            self.assertGreaterEqual(idx_all, 0)
-            ct.combo_ext_scope.setCurrentIndex(idx_all)
-            self.assertEqual(cfg.culling_external_scope, "all")
+            # 2. Multi-selection: passes all selected items and updates label
+            ct.selected_indices = {0, 1}
+            ct._update_selection_badge()
+            self.assertEqual(ct.lbl_ext_selected.text(), "Ausgewählt: 2 Bilder")
 
             with patch("gui_qt.views.culling_tab.launch_topaz_photo", return_value=(True, "ok")) as mock_tp, \
                  patch("gui_qt.views.culling_tab.QMessageBox.information"):
