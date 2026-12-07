@@ -3,6 +3,11 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.37.1] - 2026-12-07
+
+### Behoben
+- **Python 3.11 Kompatibilität (`core/config.py`):** Fehlenden Import `Any` aus `typing` ergänzt, der unter Python 3.11 beim Laden von `AppConfig` einen `NameError` auslöste.
+
 ## [0.37.0] - 2026-12-07
 
 ### Geändert & Hinzugefügt
