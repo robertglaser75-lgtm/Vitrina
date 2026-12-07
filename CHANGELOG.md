@@ -3,6 +3,19 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.37.0] - 2026-12-07
+
+### Geändert & Hinzugefügt
+- **Cleaneres, neutrales Grau-Design (`dark_fluent.qss`, `light_fluent.qss`, `culling_tab.py`, `exif_inspector.py`):**
+  - Dunkles Theme von blaustichigen/violetten Tönen auf neutrales Graphit-/Anthrazit-Grau (`#18191c`, `#121316`, `#222428`) umgestellt.
+  - `QLabel`, `QCheckBox` und `QRadioButton` erhalten explizit `background-color: transparent;`, damit Schriften in Karten/Containern keinen abweichenden Hintergrund mehr zeichnen.
+- **Eindeutige Icons statt doppelter Verwendung (`icons.py`, `header_banner.py`, `culling_tab.py`, `project_tab.py`, `transfer_tab.py`):**
+  - Neue dedizierte Vektor-Icons (`get_project_icon`, `get_add_to_project_icon`, `get_copy_to_folder_icon`, `get_darktable_icon`, `get_topaz_icon`, `get_tree_icon`) ersetzen mehrfach genutzte Icons.
+- **Vervollständigte Einstellungs- & Ordner-Persistenz (`config.py`, `culling_tab.py`, `transfer_tab.py`):**
+  - `culling_view_mode` (`"single"`/`"grid"`), `culling_root_folder`, `culling_last_folder` sowie `transfer_source_dir`/`transfer_target_dir` und `transfer_*_last_folder` werden beim Umschalten und beim Beenden (`save_state()`) vollständig gesichert.
+- **Hintergrund-Performance-Tracking (`core/perf_tracker.py`):**
+  - Thread-sicherer `PerfTracker` protokolliert Laufzeiten zentraler Abläufe (Ordner-Scans, Bildvorschau, Transfer-Refresh, Umbenennungsplan, Projekt-Kopie) im Hintergrund in `perf_trace.jsonl` für spätere Geschwindigkeitsoptimierungen.
+
 ## [0.36.1] - 2026-12-06
 
 ### Optimiert & Behoben

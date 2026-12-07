@@ -9,6 +9,8 @@ import re
 import shutil
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+from .perf_tracker import perf_tracker
+
 
 def _sanitize_project_name(name: str) -> str:
     cleaned = re.sub(r'[\\/*?:"<>|]+', "_", name.strip())
@@ -175,39 +177,40 @@ class ProjectManager:
             if paths is not None
             else list(self.project.marked_paths)
         )
-        copied_count = 0
-        skipped_count = 0
-        errors: List[str] = []
+        with perf_tracker.track("project.copy_to_folder", item_count=len(targets)):
+            copied_count = 0
+            skipped_count = 0
+            errors: List[str] = []
 
-        for src in targets:
-            src_key = str(src)
-            if not src.exists():
-                errors.append(f"Datei nicht gefunden: {src.name}")
-                continue
+            for src in targets:
+                src_key = str(src)
+                if not src.exists():
+                    errors.append(f"Datei nicht gefunden: {src.name}")
+                    continue
 
-            existing_dst = self.project.copied_map.get(src_key)
-            if existing_dst and existing_dst.exists():
-                skipped_count += 1
-                continue
+                existing_dst = self.project.copied_map.get(src_key)
+                if existing_dst and existing_dst.exists():
+                    skipped_count += 1
+                    continue
 
-            dst = self.project.folder_path / src.name
-            if dst.exists():
-                stem, ext = src.stem, src.suffix
-                counter = 1
-                while dst.exists():
-                    dst = self.project.folder_path / f"{stem}_{counter}{ext}"
-                    counter += 1
+                dst = self.project.folder_path / src.name
+                if dst.exists():
+                    stem, ext = src.stem, src.suffix
+                    counter = 1
+                    while dst.exists():
+                        dst = self.project.folder_path / f"{stem}_{counter}{ext}"
+                        counter += 1
 
-            try:
-                shutil.copy2(src, dst)
-                self.project.copied_map[src_key] = dst
-                copied_count += 1
-            except OSError as exc:
-                errors.append(f"{src.name}: {exc}")
+                try:
+                    shutil.copy2(src, dst)
+                    self.project.copied_map[src_key] = dst
+                    copied_count += 1
+                except OSError as exc:
+                    errors.append(f"{src.name}: {exc}")
 
-        if copied_count:
-            self._notify()
-        return copied_count, skipped_count, errors
+            if copied_count:
+                self._notify()
+            return copied_count, skipped_count, errors
 
     def close_project(self, delete_folder: bool = True) -> Tuple[bool, str]:
         """Closes the active project and optionally deletes its temporary folder."""

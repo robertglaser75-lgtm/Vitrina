@@ -118,6 +118,7 @@ class AppConfig:
     # Sichten & Culling (Phase 2 Workflow)
     culling_root_folder: str = ""
     culling_last_folder: str = ""
+    culling_view_mode: str = "single"  # "single" or "grid"
     reject_action: str = "move_folder"  # "move_folder", "trash", "flag_only"
     reject_folder_name: str = "_Abgelehnt"
     darktable_path: str = r"C:\Program Files\darktable\bin\darktable.exe"

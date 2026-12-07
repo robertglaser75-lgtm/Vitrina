@@ -11,6 +11,10 @@ QWidget {
     font-size: 12px;
 }
 
+QLabel, QCheckBox, QRadioButton {
+    background-color: transparent;
+}
+
 /* Typography Scale Tokens */
 .microText {
     font-size: 9.5px;

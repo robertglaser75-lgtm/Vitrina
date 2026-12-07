@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from core.config import AppConfig
 from core.exif_reader import MediaMetadata, extract_metadata
 from core.naming import format_filename, sanitize_filename
+from core.perf_tracker import perf_tracker
 from gui_qt.styles.icons import get_search_icon, get_tag_icon
 from gui_qt.widgets.paired_header import PairedHeaderView
 
@@ -337,6 +338,8 @@ class BatchRenameDialog(QDialog):
         limit: Optional[int] = None,
         progress_cb: Optional[Callable[[int, int], bool]] = None,
     ) -> List[RenamePlanItem]:
+        import time as _time
+        t0 = _time.perf_counter()
         pattern = self.edit_pattern.text().strip() or "{orig_name}"
         start_idx = self.spin_start_num.value()
         sync_companions = self.chk_sync_companions.isChecked()
@@ -411,6 +414,12 @@ class BatchRenameDialog(QDialog):
                 status_text=status_text
             ))
 
+        perf_tracker.record(
+            "rename.calculate_plan",
+            (_time.perf_counter() - t0) * 1000.0,
+            item_count=len(plan),
+            limit=limit,
+        )
         return plan
 
     def _set_preview_row(

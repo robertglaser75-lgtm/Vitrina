@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 from core.config import AppConfig
 from core.drive_detector import format_size
 from core.exif_reader import extract_metadata
+from core.perf_tracker import perf_tracker
 from core.xmp_sync import read_xmp_workflow_info
 from gui_qt.styles.icons import (
     get_archive_icon, get_arrow_right_icon, get_camera_icon, get_check_all_icon,
@@ -41,7 +42,7 @@ from gui_qt.styles.icons import (
     get_gear_icon, get_grid_icon, get_grid_large_icon, get_grid_small_icon,
     get_history_icon, get_invert_icon, get_list_icon, get_move_icon,
     get_quick_icon, get_refresh_icon, get_rename_icon, get_search_icon, get_sort_icon,
-    get_star_icon, get_swap_icon, get_tag_icon, get_uncheck_all_icon, get_video_icon
+    get_star_icon, get_swap_icon, get_tag_icon, get_tree_icon, get_uncheck_all_icon, get_video_icon
 )
 from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
 from gui_qt.widgets.paired_header import PairedHeaderView
@@ -293,7 +294,7 @@ class TransferPaneWidget(QWidget):
 
         self.btn_toggle_tree = QPushButton("Baum")
         self.btn_toggle_tree.setObjectName("toggleNavBtn")
-        self.btn_toggle_tree.setIcon(get_folder_icon("#cbd5e1", 12))
+        self.btn_toggle_tree.setIcon(get_tree_icon("#d4d4d8", 12))
         self.btn_toggle_tree.setIconSize(QSize(12, 12))
         self.btn_toggle_tree.setToolTip("Verzeichnisbaum links ein- oder ausblenden")
         self.btn_toggle_tree.setCheckable(True)
@@ -1099,6 +1100,8 @@ class TransferPaneWidget(QWidget):
             self._update_selection_counter()
             return
 
+        import time as _time
+        t0 = _time.perf_counter()
         try:
             with os.scandir(self.current_folder) as entries:
                 for entry in entries:
@@ -1110,6 +1113,12 @@ class TransferPaneWidget(QWidget):
             QMessageBox.warning(self, "Lesefehler", f"Konnte Ordner nicht lesen: {e}")
 
         self.apply_filter()
+        perf_tracker.record(
+            "transfer.refresh_folder",
+            (_time.perf_counter() - t0) * 1000.0,
+            item_count=len(self.all_items),
+            side="source" if self.is_source else "target",
+        )
 
     def _sort_items(self, items: List[TransferItem]) -> List[TransferItem]:
         """Sorts filtered items according to selected sort field and direction."""
@@ -1220,11 +1229,18 @@ class TransferPaneWidget(QWidget):
             pass
 
     def save_state(self):
-        """Persists splitter sizes for this file pane."""
+        """Persists splitter sizes and active folder selections for this file pane."""
         sizes = self.pane_splitter.sizes()
         if len(sizes) == 2 and not any(s == 0 for s in sizes):
             cfg_key = "transfer_source_pane_splitter_sizes" if self.is_source else "transfer_target_pane_splitter_sizes"
             setattr(self.config, cfg_key, sizes)
+        if self.current_folder:
+            folder_key = "transfer_source_last_folder" if self.is_source else "transfer_target_last_folder"
+            setattr(self.config, folder_key, str(self.current_folder))
+        root_p = getattr(self.tree_widget, "root_path", None)
+        if root_p:
+            root_key = "transfer_source_dir" if self.is_source else "transfer_target_dir"
+            setattr(self.config, root_key, str(root_p))
 
     def _update_grid_item_size(self, thumb_size: int):
         self.list_grid.setIconSize(QSize(thumb_size, thumb_size))

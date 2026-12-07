@@ -92,7 +92,7 @@ class HistogramWidget(QWidget):
         # Background
         from gui_qt.styles.theme import theme_manager
         is_light = (theme_manager.effective_theme == "light")
-        bg_col = QColor("#f8fafc" if is_light else "#090d16")
+        bg_col = QColor("#f8fafc" if is_light else "#141518")
         border_col = QColor("#cbd5e1" if is_light else "#1e293b")
         painter.fillRect(0, 0, w, h, bg_col)
         painter.setPen(QPen(border_col, 1))

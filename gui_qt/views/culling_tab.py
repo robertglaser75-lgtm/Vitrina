@@ -37,9 +37,11 @@ from gui_qt.key_navigation import (
 )
 from gui_qt.models.culling_model import CullingItem, execute_reject_action, merge_folders_images, scan_culling_folder
 from gui_qt.styles.icons import (
-    get_camera_icon, get_check_all_icon, get_clear_icon, get_collapse_panel_icon,
-    get_expand_panel_icon, get_filmstrip_icon, get_filter_icon, get_folder_icon,
-    get_refresh_icon, get_tag_icon, get_trash_icon, get_zoom_fit_icon, get_zoom_icon
+    get_add_to_project_icon, get_camera_icon, get_check_all_icon, get_clear_icon,
+    get_collapse_panel_icon, get_darktable_icon, get_expand_panel_icon,
+    get_filmstrip_icon, get_filter_icon, get_folder_icon, get_grid_icon,
+    get_refresh_icon, get_tag_icon, get_topaz_icon, get_trash_icon,
+    get_zoom_fit_icon, get_zoom_icon
 )
 from gui_qt.views.culling_filter import CullingFilterCriteria
 from gui_qt.views.culling_left_dock import CullingLeftNavigationDock
@@ -353,7 +355,7 @@ class FilmstripBar(QScrollArea):
         lbl_thumb = QLabel()
         lbl_thumb.setFixedSize(84, 56)
         lbl_thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl_thumb.setStyleSheet("background-color: #0b1120; border-radius: 4px;")
+        lbl_thumb.setStyleSheet("background-color: #141518; border-radius: 4px;")
         layout.addWidget(lbl_thumb)
 
         # Load or generate thumbnail asynchronously in thread pool
@@ -736,7 +738,7 @@ class CullingTabView(QWidget):
 
         self.btn_darktable = QPushButton("Darktable (RAW) [Strg+D]")
         self.btn_darktable.setObjectName("cullingDarktableBtn")
-        self.btn_darktable.setIcon(get_filmstrip_icon("#f472b6", 13))
+        self.btn_darktable.setIcon(get_darktable_icon("#f472b6", 13))
         self.btn_darktable.setIconSize(QSize(13, 13))
         self.btn_darktable.setToolTip("In Darktable öffnen (RAW) [Strg+D]: Übergibt markierte RAW-Fotos an Darktable")
         self.btn_darktable.clicked.connect(self._launch_darktable)
@@ -744,7 +746,7 @@ class CullingTabView(QWidget):
 
         self.btn_topaz = QPushButton("Topaz Photo (JPEG) [Strg+T]")
         self.btn_topaz.setObjectName("cullingTopazBtn")
-        self.btn_topaz.setIcon(get_camera_icon("#38bdf8", 13))
+        self.btn_topaz.setIcon(get_topaz_icon("#38bdf8", 13))
         self.btn_topaz.setIconSize(QSize(13, 13))
         self.btn_topaz.setToolTip("In Topaz Photo öffnen (JPEG) [Strg+T]: Übergibt markierte JPEGs an Topaz Photo AI")
         self.btn_topaz.clicked.connect(self._launch_topaz)
@@ -752,7 +754,7 @@ class CullingTabView(QWidget):
 
         self.btn_add_to_project = QPushButton("+ Projekt [+]")
         self.btn_add_to_project.setObjectName("cullingToggleFilmstripBtn")
-        self.btn_add_to_project.setIcon(get_folder_icon("#38bdf8", 13))
+        self.btn_add_to_project.setIcon(get_add_to_project_icon("#38bdf8", 13))
         self.btn_add_to_project.setIconSize(QSize(13, 13))
         self.btn_add_to_project.setToolTip("Aktuelles Bild oder Mehrfachauswahl für das aktive Projekt markieren [+]")
         self.btn_add_to_project.clicked.connect(self.add_selected_to_project)
@@ -830,7 +832,7 @@ class CullingTabView(QWidget):
 
         self.lbl_selection_badge = QLabel("")
         self.lbl_selection_badge.setStyleSheet(
-            "background-color: #312e81; color: #c7d2fe; border: 1px solid #6366f1; "
+            "background-color: #2c2f35; color: #e4e4e7; border: 1px solid #484c55; "
             "border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600;"
         )
         self.lbl_selection_badge.setVisible(False)
@@ -840,6 +842,8 @@ class CullingTabView(QWidget):
 
         self.btn_toggle_grid = QPushButton("Raster [G]")
         self.btn_toggle_grid.setObjectName("cullingToggleFilmstripBtn")
+        self.btn_toggle_grid.setIcon(get_grid_icon(size=14))
+        self.btn_toggle_grid.setIconSize(QSize(14, 14))
         self.btn_toggle_grid.setToolTip("Zwischen Einzelbild- und Rasteransicht mit Mehrfachauswahl wechseln [G]")
         self.btn_toggle_grid.clicked.connect(self._toggle_grid_view)
         strip_layout.addWidget(self.btn_toggle_grid)
@@ -886,6 +890,9 @@ class CullingTabView(QWidget):
         self.workspace_stack.addWidget(self.grid_list)
 
         workspace_layout.addWidget(self.workspace_stack, stretch=1)
+        if getattr(self.config, "culling_view_mode", "single") == "grid":
+            self.workspace_stack.setCurrentIndex(1)
+            self.btn_toggle_grid.setText("Einzelbild [G]")
 
         # Filmstrip Bar: Docked at bottom (can be collapsed with T)
         self.filmstrip = FilmstripBar(self)
@@ -1253,8 +1260,15 @@ class CullingTabView(QWidget):
 
     def _toggle_grid_view(self):
         is_grid = (self.workspace_stack.currentIndex() == 1)
-        self.workspace_stack.setCurrentIndex(0 if is_grid else 1)
-        self.btn_toggle_grid.setText("Raster [G]" if is_grid else "Einzelbild [G]")
+        new_is_grid = not is_grid
+        self.workspace_stack.setCurrentIndex(1 if new_is_grid else 0)
+        self.btn_toggle_grid.setText("Einzelbild [G]" if new_is_grid else "Raster [G]")
+        if self.config:
+            self.config.culling_view_mode = "grid" if new_is_grid else "single"
+            try:
+                self.config.save()
+            except Exception:
+                pass
 
     def _on_select_all_shortcut(self):
         if self._can_handle_nav_shortcut():
@@ -1868,11 +1882,19 @@ class CullingTabView(QWidget):
             pass
 
     def save_state(self):
-        """Persists current UI splitter and dock sizes."""
+        """Persists current UI splitter, view mode, and folder selections."""
         if hasattr(self, "splitter") and self.splitter:
             sizes = self.splitter.sizes()
             if len(sizes) == 3 and not any(s == 0 for s in sizes):
                 self.config.culling_splitter_sizes = sizes
+        if self.current_folder:
+            self.config.culling_last_folder = str(self.current_folder)
+        if hasattr(self, "left_dock") and self.left_dock and getattr(self.left_dock, "tree_widget", None):
+            root_p = getattr(self.left_dock.tree_widget, "root_path", None)
+            if root_p:
+                self.config.culling_root_folder = str(root_p)
+        if hasattr(self, "workspace_stack"):
+            self.config.culling_view_mode = "grid" if self.workspace_stack.currentIndex() == 1 else "single"
 
     def keyPressEvent(self, event: QKeyEvent):
         key = event.key()

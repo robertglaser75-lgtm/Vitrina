@@ -6,6 +6,8 @@ import struct
 from typing import List, Optional, Tuple
 from PIL import Image, ImageOps
 
+from .perf_tracker import perf_tracker
+
 try:
     import rawpy
     HAS_RAWPY = True
@@ -362,23 +364,24 @@ def load_preview_image(path: Path, max_dim: int = 3840) -> Optional[Image.Image]
     if ext in VIDEO_EXTENSIONS:
         return None
 
-    pil_img: Optional[Image.Image] = None
-    if ext in RAW_EXTENSIONS:
-        pil_img = extract_raw_embedded_jpeg(path)
+    with perf_tracker.track("thumbnail.load_preview", ext=ext):
+        pil_img: Optional[Image.Image] = None
+        if ext in RAW_EXTENSIONS:
+            pil_img = extract_raw_embedded_jpeg(path)
 
-    if pil_img is None:
+        if pil_img is None:
+            try:
+                with Image.open(path) as img:
+                    pil_img = ImageOps.exif_transpose(img)
+                    if max_dim > 0 and max(pil_img.width, pil_img.height) > max_dim:
+                        pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                    return pil_img.copy()
+            except Exception:
+                return None
+
         try:
-            with Image.open(path) as img:
-                pil_img = ImageOps.exif_transpose(img)
-                if max_dim > 0 and max(pil_img.width, pil_img.height) > max_dim:
-                    pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-                return pil_img.copy()
+            if max_dim > 0 and max(pil_img.width, pil_img.height) > max_dim:
+                pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+            return pil_img
         except Exception:
             return None
-
-    try:
-        if max_dim > 0 and max(pil_img.width, pil_img.height) > max_dim:
-            pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-        return pil_img
-    except Exception:
-        return None

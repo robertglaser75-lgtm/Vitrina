@@ -218,9 +218,9 @@ class TestThemeManager(unittest.TestCase):
         with open(light_path, "r", encoding="utf-8") as f:
             light_qss = f.read()
 
-        # Dark theme: dark background (#0f172a), bright text (#f8fafc)
-        self.assertIn("#0f172a", dark_qss)
-        self.assertIn("#f8fafc", dark_qss)
+        # Dark theme: neutral dark gray background (#18191c), bright text (#f4f4f5)
+        self.assertIn("#18191c", dark_qss)
+        self.assertIn("#f4f4f5", dark_qss)
 
         # Light theme: bright background (#f8fafc / #ffffff), dark text (#0f172a)
         self.assertIn("#f8fafc", light_qss)

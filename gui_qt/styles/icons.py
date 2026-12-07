@@ -1175,6 +1175,117 @@ def get_star_icon(filled: bool = True, color: Optional[str] = None, size: int = 
     return _make_icon(_draw, size)
 
 
+def get_project_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Photo album / project collection icon (distinct from plain folder icon)."""
+    c = color or get_icon_color("accent")
+
+    def _draw(p: QPainter, s: int) -> None:
+        p.setPen(_make_pen(c, s))
+        p.drawRoundedRect(QRectF(s * 0.16, s * 0.24, s * 0.68, s * 0.58), 2.0, 2.0)
+        p.drawLine(QPointF(s * 0.26, s * 0.15), QPointF(s * 0.74, s * 0.15))
+        p.drawEllipse(QPointF(s * 0.36, s * 0.44), s * 0.06, s * 0.06)
+        p.drawPolyline([
+            QPointF(s * 0.24, s * 0.70),
+            QPointF(s * 0.44, s * 0.52),
+            QPointF(s * 0.58, s * 0.64),
+            QPointF(s * 0.74, s * 0.48),
+        ])
+
+    return _make_icon(_draw, size)
+
+
+def get_add_to_project_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Project album icon with a plus badge."""
+    c = color or get_icon_color("accent")
+
+    def _draw(p: QPainter, s: int) -> None:
+        p.setPen(_make_pen(c, s))
+        p.drawRoundedRect(QRectF(s * 0.14, s * 0.22, s * 0.56, s * 0.56), 2.0, 2.0)
+        p.drawLine(QPointF(s * 0.22, s * 0.14), QPointF(s * 0.62, s * 0.14))
+        p.drawLine(QPointF(s * 0.76, s * 0.56), QPointF(s * 0.76, s * 0.86))
+        p.drawLine(QPointF(s * 0.61, s * 0.71), QPointF(s * 0.91, s * 0.71))
+
+    return _make_icon(_draw, size)
+
+
+def get_copy_to_folder_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Arrow-into-tray/folder icon for copying items into a project folder."""
+    c = color or get_icon_color("normal")
+
+    def _draw(p: QPainter, s: int) -> None:
+        p.setPen(_make_pen(c, s))
+        p.drawLine(QPointF(s * 0.50, s * 0.14), QPointF(s * 0.50, s * 0.58))
+        p.drawPolyline([
+            QPointF(s * 0.34, s * 0.44),
+            QPointF(s * 0.50, s * 0.60),
+            QPointF(s * 0.66, s * 0.44),
+        ])
+        p.drawPolyline([
+            QPointF(s * 0.18, s * 0.62),
+            QPointF(s * 0.18, s * 0.82),
+            QPointF(s * 0.82, s * 0.82),
+            QPointF(s * 0.82, s * 0.62),
+        ])
+
+    return _make_icon(_draw, size)
+
+
+def get_darktable_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Aperture / RAW-developer wheel icon for Darktable."""
+    c = color or get_icon_color("normal")
+
+    def _draw(p: QPainter, s: int) -> None:
+        p.setPen(_make_pen(c, s))
+        p.drawEllipse(QPointF(s * 0.50, s * 0.50), s * 0.34, s * 0.34)
+        p.drawEllipse(QPointF(s * 0.50, s * 0.50), s * 0.10, s * 0.10)
+        for deg in (0, 60, 120, 180, 240, 300):
+            rad = deg * math.pi / 180.0
+            p.drawLine(
+                QPointF(s * 0.50 + s * 0.12 * math.cos(rad), s * 0.50 + s * 0.12 * math.sin(rad)),
+                QPointF(s * 0.50 + s * 0.33 * math.cos(rad), s * 0.50 + s * 0.33 * math.sin(rad)),
+            )
+
+    return _make_icon(_draw, size)
+
+
+def get_topaz_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
+    """AI-enhance sparkle diamond icon for Topaz Photo."""
+    c = color or get_icon_color("accent")
+
+    def _draw(p: QPainter, s: int) -> None:
+        p.setPen(_make_pen(c, s))
+        diamond = QPainterPath()
+        diamond.moveTo(s * 0.50, s * 0.14)
+        diamond.lineTo(s * 0.60, s * 0.40)
+        diamond.lineTo(s * 0.86, s * 0.50)
+        diamond.lineTo(s * 0.60, s * 0.60)
+        diamond.lineTo(s * 0.50, s * 0.86)
+        diamond.lineTo(s * 0.40, s * 0.60)
+        diamond.lineTo(s * 0.14, s * 0.50)
+        diamond.lineTo(s * 0.40, s * 0.40)
+        diamond.closeSubpath()
+        p.drawPath(diamond)
+
+    return _make_icon(_draw, size)
+
+
+def get_tree_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Hierarchical directory tree icon."""
+    c = color or get_icon_color("normal")
+
+    def _draw(p: QPainter, s: int) -> None:
+        p.setPen(_make_pen(c, s))
+        p.drawLine(QPointF(s * 0.24, s * 0.18), QPointF(s * 0.24, s * 0.78))
+        p.drawLine(QPointF(s * 0.24, s * 0.34), QPointF(s * 0.50, s * 0.34))
+        p.drawLine(QPointF(s * 0.24, s * 0.56), QPointF(s * 0.50, s * 0.56))
+        p.drawLine(QPointF(s * 0.24, s * 0.78), QPointF(s * 0.50, s * 0.78))
+        p.drawRect(QRectF(s * 0.52, s * 0.26, s * 0.30, s * 0.14))
+        p.drawRect(QRectF(s * 0.52, s * 0.48, s * 0.30, s * 0.14))
+        p.drawRect(QRectF(s * 0.52, s * 0.70, s * 0.30, s * 0.14))
+
+    return _make_icon(_draw, size)
+
+
 def get_assets_dir():
     """Resolves the assets directory reliably regardless of the current working directory."""
     import sys

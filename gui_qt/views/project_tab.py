@@ -21,7 +21,8 @@ from core.config import AppConfig
 from core.project import ProjectManager
 from core.thumbnail import load_preview_image
 from gui_qt.styles.icons import (
-    get_check_all_icon, get_folder_icon, get_fullscreen_icon, get_trash_icon
+    get_copy_to_folder_icon, get_folder_open_icon, get_fullscreen_icon,
+    get_grid_icon, get_project_icon, get_trash_icon
 )
 from gui_qt.views.culling_tab import CullingCanvasWidget
 from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
@@ -91,12 +92,12 @@ class ProjectTabView(QWidget):
         top_row.addLayout(info_col, stretch=1)
 
         self.btn_new_project = QPushButton("Neues Projekt...")
-        self.btn_new_project.setIcon(get_folder_icon("#38bdf8", 14))
+        self.btn_new_project.setIcon(get_project_icon("#38bdf8", 14))
         self.btn_new_project.clicked.connect(self.create_project_interactive)
         top_row.addWidget(self.btn_new_project)
 
         self.btn_open_folder = QPushButton("Ordner öffnen")
-        self.btn_open_folder.setIcon(get_folder_icon("#cbd5e1", 14))
+        self.btn_open_folder.setIcon(get_folder_open_icon("#d4d4d8", 14))
         self.btn_open_folder.clicked.connect(self._open_project_folder)
         top_row.addWidget(self.btn_open_folder)
 
@@ -113,7 +114,7 @@ class ProjectTabView(QWidget):
 
         self.btn_copy_to_folder = QPushButton("Markierte Bilder in Projektordner kopieren")
         self.btn_copy_to_folder.setObjectName("primaryBtn")
-        self.btn_copy_to_folder.setIcon(get_check_all_icon("#ffffff", 14))
+        self.btn_copy_to_folder.setIcon(get_copy_to_folder_icon("#ffffff", 14))
         self.btn_copy_to_folder.clicked.connect(self.copy_all_to_folder)
         action_row.addWidget(self.btn_copy_to_folder)
 
@@ -138,6 +139,7 @@ class ProjectTabView(QWidget):
         action_row.addWidget(self.combo_preview_size)
 
         self.btn_toggle_view = QPushButton("Einzelbild")
+        self.btn_toggle_view.setIcon(get_grid_icon("#d4d4d8", 13))
         self.btn_toggle_view.setToolTip("Zwischen Kachelansicht und Einzelbild-Vorschau wechseln")
         self.btn_toggle_view.clicked.connect(self.toggle_view_mode)
         action_row.addWidget(self.btn_toggle_view)

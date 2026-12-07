@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.36.1")
+        self.assertEqual(__version__, "0.37.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2632,6 +2632,40 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             culling.close()
             project_tab.close()
 
+    def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
+        from core.perf_tracker import PerfTracker
+        from gui_qt.styles.icons import (
+            get_add_to_project_icon, get_copy_to_folder_icon, get_darktable_icon,
+            get_project_icon, get_topaz_icon, get_tree_icon
+        )
+        from gui_qt.views.culling_tab import CullingTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            trace_file = root / "perf_trace.jsonl"
+            tracker = PerfTracker(log_path=trace_file)
+            with tracker.track("test.op", item_count=5):
+                pass
+            self.assertTrue(trace_file.exists())
+            summary = tracker.summary()
+            self.assertIn("test.op", summary)
+            self.assertEqual(summary["test.op"]["count"], 1)
+
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root), culling_view_mode="grid")
+            tab = CullingTabView(cfg)
+            self.assertEqual(tab.workspace_stack.currentIndex(), 1)
+            tab._toggle_grid_view()
+            self.assertEqual(cfg.culling_view_mode, "single")
+            tab.close()
+
+        for fn in (
+            get_project_icon, get_add_to_project_icon, get_copy_to_folder_icon,
+            get_darktable_icon, get_topaz_icon, get_tree_icon,
+        ):
+            icon = fn(size=16)
+            self.assertFalse(icon.isNull())
+            self.assertFalse(icon.pixmap(16, 16).isNull())
+
     def test_filter_bar_selection_menu_and_vector_icons(self):
         from gui_qt.widgets.filter_bar import FilterBarWidget
 
@@ -4521,7 +4555,7 @@ class TestAllSettingsPersistence(unittest.TestCase):
         dark_qss = dark_path.read_text(encoding="utf-8")
 
         self.assertIn("alternate-background-color: #f1f5f9;", light_qss)
-        self.assertIn("alternate-background-color: #162032;", dark_qss)
+        self.assertIn("alternate-background-color: #1d1f23;", dark_qss)
 
 
 class TestPackagingSuite(unittest.TestCase):

@@ -23,6 +23,7 @@ from gui_qt.styles.icons import (
     get_help_icon,
     get_history_icon,
     get_import_icon,
+    get_project_icon,
     get_refresh_icon,
     get_theme_icon,
 )
@@ -128,7 +129,7 @@ class HeaderBanner(QFrame):
 
         self.btn_tab_project = QPushButton("4. Projekt")
         self.btn_tab_project.setObjectName("headerTabBtn")
-        self.btn_tab_project.setIcon(get_folder_icon())
+        self.btn_tab_project.setIcon(get_project_icon())
         self.btn_tab_project.setIconSize(QSize(16, 16))
         self.btn_tab_project.setCheckable(True)
         self.btn_tab_project.setChecked(False)
@@ -356,7 +357,7 @@ class HeaderBanner(QFrame):
         self.btn_tab_import.setIcon(get_import_icon())
         self.btn_tab_culling.setIcon(get_culling_icon())
         self.btn_tab_transfer.setIcon(get_archive_icon())
-        self.btn_tab_project.setIcon(get_folder_icon())
+        self.btn_tab_project.setIcon(get_project_icon())
         self.btn_refresh.setIcon(get_refresh_icon())
         self.btn_eject.setIcon(get_eject_icon())
         self.btn_history.setIcon(get_history_icon())
