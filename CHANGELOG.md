@@ -3,6 +3,11 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.37.2] - 2026-12-07
+
+### Behoben
+- **Headless-Linux-Test (`test_qt_and_linux.py`):** Fensteraktivierung (`QApplication.setActiveWindow` / `activateWindow`) in `test_single_view_button_and_arrow_key_navigation` ergänzt, damit `QTest.keyClick` auch unter `xvfb-run` ohne Window-Manager zuverlässig greift.
+
 ## [0.37.1] - 2026-12-07
 
 ### Behoben

@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.37.1")
+        self.assertEqual(__version__, "0.37.2")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1888,6 +1888,7 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             sv = MediaSingleView(config=AppConfig())
             sv.set_items(items, items[0])
             sv.show()
+            sv.activateWindow()
             sv.setFocus()
             QApplication.processEvents()
 
@@ -1897,14 +1898,18 @@ class TestWorkflowStatusTracking(unittest.TestCase):
 
             # Single click advances immediately
             QTest.mouseClick(sv.btn_next, Qt.MouseButton.LeftButton)
+            QApplication.processEvents()
             self.assertEqual(sv.current_idx, 1)
 
             # Left/Right arrow keys work even after clicking buttons
             QTest.keyClick(sv, Qt.Key.Key_Right)
+            QApplication.processEvents()
             self.assertEqual(sv.current_idx, 2)
             QTest.keyClick(sv, Qt.Key.Key_Left)
+            QApplication.processEvents()
             self.assertEqual(sv.current_idx, 1)
             QTest.mouseClick(sv.btn_prev, Qt.MouseButton.LeftButton)
+            QApplication.processEvents()
             self.assertEqual(sv.current_idx, 0)
             sv.close()
 
