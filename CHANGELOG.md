@@ -3,6 +3,15 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.38.6] - 2026-12-08
+
+### Optimiert
+- **Schneller Ordner-Refresh in *Sichern* (`transfer_tab.py`):**
+  - `TransferPaneWidget.refresh()` nutzt nun `entry.stat()` sowie das im selben `os.scandir()`-Durchlauf erfasste Dateinamen-Set (`known_names`), sodass keine tausendfachen `stat()`/`exists()`-Aufrufe über das Netzwerk mehr entstehen.
+  - Das Auslesen der `.xmp`-Bewertungen und Workflow-Statuswerte läuft asynchron über `_TransferXmpTask` (`ThreadPoolExecutor`) im Hintergrund statt synchron im GUI-Thread.
+- **Schnellere JPEG-Vorschau (`core/thumbnail.py`):**
+  - `load_preview_image()` nutzt für JPEGs `img.draft("RGB", (max_dim, max_dim))` und `Image.Resampling.BICUBIC` für deutlich schnelleres Dekodieren und Herunterskalieren.
+
 ## [0.38.5] - 2026-12-08
 
 ### Optimiert

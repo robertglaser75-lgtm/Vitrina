@@ -14,6 +14,7 @@ Features:
 """
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -21,7 +22,7 @@ import os
 from pathlib import Path
 from typing import Counter as CounterType, Dict, List, Optional, Set, Tuple, Union
 
-from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize, QStringListModel, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, QObject, QPoint, QRunnable, Qt, Signal, QSize, QStringListModel, QThreadPool, QTimer
 from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFileDialog,
@@ -173,15 +174,25 @@ class TransferItem:
     workflow_status: str = ""
 
     @classmethod
-    def from_path(cls, file_path: Path) -> "TransferItem":
+    def from_path(
+        cls,
+        file_path: Path,
+        stat_result: Optional[os.stat_result] = None,
+        known_names: Optional[Set[str]] = None,
+        read_xmp: bool = True,
+    ) -> "TransferItem":
         ext = file_path.suffix.lower()
-        try:
-            stat = file_path.stat()
-            size = stat.st_size
-            mtime = stat.st_mtime
-        except OSError:
-            size = 0
-            mtime = 0.0
+        if stat_result is not None:
+            size = stat_result.st_size
+            mtime = stat_result.st_mtime
+        else:
+            try:
+                stat = file_path.stat()
+                size = stat.st_size
+                mtime = stat.st_mtime
+            except OSError:
+                size = 0
+                mtime = 0.0
 
         is_raw = ext in RAW_EXTENSIONS
         is_jpeg = ext in JPEG_EXTENSIONS
@@ -191,20 +202,29 @@ class TransferItem:
         has_xmp = False
         rating = 0
         wf_status = ""
-        xmp_candidates = [
-            file_path.with_name(f"{file_path.name}.xmp"),
-            file_path.with_suffix(".xmp")
-        ]
-        for sc in xmp_candidates:
-            if sc != file_path and sc.exists():
-                has_xmp = True
-                try:
-                    info = read_xmp_workflow_info(file_path)
-                    rating = info.rating
-                    wf_status = info.workflow_status
-                except Exception:
-                    pass
-                break
+        if known_names is not None:
+            for cand_name in (f"{file_path.name}.xmp", f"{file_path.stem}.xmp"):
+                key = cand_name.lower() if os.name == "nt" else cand_name
+                if cand_name != file_path.name and key in known_names:
+                    has_xmp = True
+                    break
+        else:
+            xmp_candidates = [
+                file_path.with_name(f"{file_path.name}.xmp"),
+                file_path.with_suffix(".xmp")
+            ]
+            for sc in xmp_candidates:
+                if sc != file_path and sc.exists():
+                    has_xmp = True
+                    break
+
+        if has_xmp and read_xmp:
+            try:
+                info = read_xmp_workflow_info(file_path)
+                rating = info.rating
+                wf_status = info.workflow_status
+            except Exception:
+                pass
 
         return cls(
             path=file_path,
@@ -219,6 +239,41 @@ class TransferItem:
             rating=rating,
             workflow_status=wf_status
         )
+
+
+class _TransferXmpSignals(QObject):
+    xmp_ready = Signal(int, dict)
+
+
+class _TransferXmpTask(QRunnable):
+    """Reads XMP ratings and workflow statuses asynchronously in a thread pool."""
+
+    def __init__(self, generation: int, paths: List[Path], signals: _TransferXmpSignals):
+        super().__init__()
+        self.generation = generation
+        self.paths = paths
+        self.signals = signals
+
+    def run(self):
+        updates: Dict[str, Tuple[int, str]] = {}
+
+        def _read_one(p: Path) -> Tuple[str, Optional[Tuple[int, str]]]:
+            try:
+                info = read_xmp_workflow_info(p)
+                return str(p), (info.rating, info.workflow_status)
+            except Exception:
+                return str(p), None
+
+        workers = min(6, max(1, len(self.paths)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for key, res in pool.map(_read_one, self.paths):
+                if res is not None:
+                    updates[key] = res
+
+        try:
+            self.signals.xmp_ready.emit(self.generation, updates)
+        except RuntimeError:
+            pass
 
 
 class TransferPaneWidget(QWidget):
@@ -258,6 +313,9 @@ class TransferPaneWidget(QWidget):
 
         self._thumb_signals = ThumbnailSignals()
         self._thumb_signals.thumbnail_ready.connect(self._on_thumbnail_ready)
+        self._refresh_gen: int = 0
+        self._xmp_signals = _TransferXmpSignals(self)
+        self._xmp_signals.xmp_ready.connect(self._on_xmp_loaded)
 
         self._init_ui()
 
@@ -1102,15 +1160,32 @@ class TransferPaneWidget(QWidget):
 
         import time as _time
         t0 = _time.perf_counter()
+        self._refresh_gen += 1
+        cur_gen = self._refresh_gen
+        media_entries: List[Tuple[Path, Optional[os.stat_result]]] = []
+        known_names: Set[str] = set()
         try:
             with os.scandir(self.current_folder) as entries:
                 for entry in entries:
                     if entry.is_file():
+                        name_key = entry.name.lower() if os.name == "nt" else entry.name
+                        known_names.add(name_key)
                         ext = os.path.splitext(entry.name)[1].lower()
                         if ext in ALL_MEDIA_EXTENSIONS:
-                            self.all_items.append(TransferItem.from_path(Path(entry.path)))
+                            try:
+                                st = entry.stat(follow_symlinks=False)
+                            except OSError:
+                                st = None
+                            media_entries.append((Path(entry.path), st))
         except Exception as e:
             QMessageBox.warning(self, "Lesefehler", f"Konnte Ordner nicht lesen: {e}")
+
+        xmp_paths: List[Path] = []
+        for p, st in media_entries:
+            item = TransferItem.from_path(p, stat_result=st, known_names=known_names, read_xmp=False)
+            self.all_items.append(item)
+            if item.has_xmp:
+                xmp_paths.append(p)
 
         self.apply_filter()
         perf_tracker.record(
@@ -1119,6 +1194,24 @@ class TransferPaneWidget(QWidget):
             item_count=len(self.all_items),
             side="source" if self.is_source else "target",
         )
+        if xmp_paths:
+            QThreadPool.globalInstance().start(_TransferXmpTask(cur_gen, xmp_paths, self._xmp_signals))
+
+    def _on_xmp_loaded(self, generation: int, updates: Dict[str, Tuple[int, str]]):
+        """Applies asynchronously loaded XMP ratings and workflow statuses."""
+        if generation != self._refresh_gen or not updates:
+            return
+        changed = False
+        for it in self.all_items:
+            res = updates.get(str(it.path))
+            if res is not None:
+                rating, wf_status = res
+                if it.rating != rating or it.workflow_status != wf_status:
+                    it.rating = rating
+                    it.workflow_status = wf_status
+                    changed = True
+        if changed:
+            self.apply_filter()
 
     def _sort_items(self, items: List[TransferItem]) -> List[TransferItem]:
         """Sorts filtered items according to selected sort field and direction."""

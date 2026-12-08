@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.5")
+        self.assertEqual(__version__, "0.38.6")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2746,6 +2746,36 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(deleted_ok, [empty_dir])
             self.assertFalse(empty_dir.exists())
             tree.close()
+
+    def test_transfer_refresh_single_scandir_and_async_xmp(self):
+        from PIL import Image
+        from PySide6.QtCore import QThreadPool
+        from core.thumbnail import load_preview_image
+        from core.xmp_sync import sync_pair_xmp
+        from gui_qt.views.transfer_tab import TransferPaneWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            jpg = root / "big_photo.jpg"
+            Image.new("RGB", (4200, 2800), color=(60, 130, 200)).save(jpg, format="JPEG")
+            sync_pair_xmp(jpg, None, rating=5, workflow_status="EDITED")
+
+            # Verify JPEG draft + downscale
+            prev = load_preview_image(jpg, max_dim=1920)
+            self.assertIsNotNone(prev)
+            self.assertLessEqual(max(prev.width, prev.height), 1920)
+
+            cfg = AppConfig(transfer_source_dir=str(root), transfer_target_dir=str(root))
+            pane = TransferPaneWidget("Quelle", True, cfg)
+            pane.load_folder(root)
+            QThreadPool.globalInstance().waitForDone(3000)
+            QApplication.processEvents()
+
+            self.assertEqual(len(pane.all_items), 1)
+            self.assertTrue(pane.all_items[0].has_xmp)
+            self.assertEqual(pane.all_items[0].rating, 5)
+            self.assertEqual(pane.all_items[0].workflow_status, "EDITED")
+            pane.close()
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker

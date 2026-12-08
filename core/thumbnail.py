@@ -372,16 +372,21 @@ def load_preview_image(path: Path, max_dim: int = 3840) -> Optional[Image.Image]
         if pil_img is None:
             try:
                 with Image.open(path) as img:
+                    if ext in {".jpg", ".jpeg"} and max_dim > 0:
+                        try:
+                            img.draft("RGB", (max_dim, max_dim))
+                        except Exception:
+                            pass
                     pil_img = ImageOps.exif_transpose(img)
                     if max_dim > 0 and max(pil_img.width, pil_img.height) > max_dim:
-                        pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                        pil_img.thumbnail((max_dim, max_dim), Image.Resampling.BICUBIC)
                     return pil_img.copy()
             except Exception:
                 return None
 
         try:
             if max_dim > 0 and max(pil_img.width, pil_img.height) > max_dim:
-                pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                pil_img.thumbnail((max_dim, max_dim), Image.Resampling.BICUBIC)
             return pil_img
         except Exception:
             return None
