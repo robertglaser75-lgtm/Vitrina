@@ -1019,7 +1019,10 @@ class TransferPaneWidget(QWidget):
 
     def load_folder(self, folder: Path):
         """Scans the directory for media files and refreshes the views."""
-        self.current_folder = Path(folder)
+        new_folder = Path(folder)
+        if self.current_folder is None or new_folder != self.current_folder:
+            self._checked_paths.clear()
+        self.current_folder = new_folder
         self._last_checked_row = None
         self._pending_thumb_paths.clear()
         if self.is_source:
@@ -1722,9 +1725,11 @@ class TransferPaneWidget(QWidget):
         self.selection_changed.emit()
 
     def get_effective_selected_paths(self) -> List[Path]:
-        """Returns explicitly checked items, or row-selected items if none checked."""
+        """Returns explicitly checked items in the visible folder, or row-selected items if none checked."""
         if self._checked_paths:
-            return [Path(p) for p in self._checked_paths if Path(p).exists()]
+            visible_checked = [it.path for it in self.filtered_items if str(it.path) in self._checked_paths]
+            if visible_checked:
+                return visible_checked
 
         # Fallback to visual selection in current view
         paths: List[Path] = []

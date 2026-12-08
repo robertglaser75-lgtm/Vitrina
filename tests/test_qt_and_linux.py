@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.8")
+        self.assertEqual(__version__, "0.38.9")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2840,6 +2840,36 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             QApplication.processEvents()
             self.assertIn(str(jpg), tab._preview_cache)
             tab.close()
+
+    def test_transfer_pane_clears_selection_on_folder_change(self):
+        from gui_qt.views.transfer_tab import TransferPaneWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            dir_a = root / "Ordner_A"
+            dir_b = root / "Ordner_B"
+            dir_a.mkdir()
+            dir_b.mkdir()
+            fa = dir_a / "a.jpg"
+            fb = dir_b / "b.jpg"
+            fa.write_bytes(b"a")
+            fb.write_bytes(b"b")
+
+            cfg = AppConfig(transfer_source_dir=str(root), transfer_target_dir=str(root))
+            pane = TransferPaneWidget("Quelle", True, cfg)
+            pane.load_folder(dir_a)
+            pane.select_all()
+            self.assertEqual(pane.get_effective_selected_paths(), [fa])
+
+            # Switching to dir_b clears previous markings
+            pane.load_folder(dir_b)
+            self.assertEqual(pane._checked_paths, set())
+            self.assertEqual(pane.get_effective_selected_paths(), [])
+
+            # Returning to dir_a keeps it unmarked
+            pane.load_folder(dir_a)
+            self.assertEqual(pane._checked_paths, set())
+            pane.close()
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker
