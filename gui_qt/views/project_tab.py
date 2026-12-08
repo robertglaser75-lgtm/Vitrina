@@ -19,13 +19,12 @@ from PySide6.QtWidgets import (
 
 from core.config import AppConfig
 from core.project import ProjectManager
-from core.thumbnail import load_preview_image
 from gui_qt.styles.icons import (
     fit_pixmap_in_box, get_copy_to_folder_icon, get_folder_open_icon,
     get_fullscreen_icon, get_grid_icon, get_project_icon, get_save_icon, get_trash_icon
 )
 from gui_qt.views.culling_tab import CullingCanvasWidget
-from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
+from gui_qt.workers.thumb_worker import PreviewSignals, PreviewTask, ThumbnailSignals, ThumbnailTask
 
 
 class _ProjectCopyWorker(QThread):
@@ -70,9 +69,13 @@ class ProjectTabView(QWidget):
         self.config = config
         self.project_manager = project_manager or ProjectManager(config)
         self._raw_thumb_cache: Dict[str, QPixmap] = {}
+        self._preview_cache: Dict[str, QPixmap] = {}
+        self._pending_previews: set[str] = set()
         self._thumb_map: Dict[str, List[int]] = {}
         self._thumb_signals = ThumbnailSignals()
         self._thumb_signals.thumbnail_ready.connect(self._on_thumbnail_ready)
+        self._preview_signals = PreviewSignals()
+        self._preview_signals.preview_ready.connect(self._on_single_preview_ready)
         self._current_idx: int = -1
 
         self._setup_ui()
@@ -430,23 +433,37 @@ class ProjectTabView(QWidget):
             return
 
         p = proj.marked_paths[self._current_idx]
+        p_str = str(p)
         status = "✓ Im Projektordner" if proj.is_copied(p) else "Nur markiert"
         self.lbl_single_info.setText(
             f"{self._current_idx + 1} / {len(proj.marked_paths)} — {p.name} ({status})"
         )
-        pil_img = load_preview_image(p, max_dim=3840)
-        if pil_img:
-            if pil_img.mode != "RGB":
-                pil_img = pil_img.convert("RGB")
-            data = pil_img.tobytes("raw", "RGB")
-            qimg = QImage(data, pil_img.width, pil_img.height, pil_img.width * 3, QImage.Format.Format_RGB888)
-            self.single_canvas.set_pixmap(QPixmap.fromImage(qimg.copy()), keep_zoom=False)
-        else:
-            raw_pix = self._raw_thumb_cache.get(str(p))
-            if raw_pix is not None:
-                self.single_canvas.set_pixmap(raw_pix, keep_zoom=False)
-            else:
-                self.single_canvas.show_placeholder("⚠️", "Vorschau nicht verfügbar", str(p))
+        if p_str in self._preview_cache:
+            self.single_canvas.set_pixmap(self._preview_cache[p_str], keep_zoom=False)
+            return
+
+        raw_pix = self._raw_thumb_cache.get(p_str)
+        if raw_pix is not None:
+            self.single_canvas.set_pixmap(raw_pix, keep_zoom=False)
+
+        if p_str not in self._pending_previews:
+            self._pending_previews.add(p_str)
+            QThreadPool.globalInstance().start(
+                PreviewTask(path=p, key_path=p_str, signals=self._preview_signals, max_dim=3840)
+            )
+
+    def _on_single_preview_ready(self, path_str: str, qimage: QImage):
+        self._pending_previews.discard(path_str)
+        if not qimage or qimage.isNull():
+            return
+        pix = QPixmap.fromImage(qimage)
+        if len(self._preview_cache) >= 24:
+            self._preview_cache.pop(next(iter(self._preview_cache)))
+        self._preview_cache[path_str] = pix
+        proj = self.project_manager.project
+        if proj and 0 <= self._current_idx < len(proj.marked_paths):
+            if str(proj.marked_paths[self._current_idx]) == path_str and self.view_stack.currentIndex() == 1:
+                self.single_canvas.set_pixmap(pix, keep_zoom=(self.single_canvas._zoom_mode == "actual"))
 
     def _single_prev(self):
         proj = self.project_manager.project

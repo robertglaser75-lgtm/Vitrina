@@ -340,15 +340,20 @@ def generate_thumbnail(path: Path, max_size: Tuple[int, int] = (320, 320)) -> Op
     if pil_img is None:
         try:
             with Image.open(path) as img:
+                if ext in {".jpg", ".jpeg"}:
+                    try:
+                        img.draft("RGB", max_size)
+                    except Exception:
+                        pass
                 pil_img = ImageOps.exif_transpose(img)
-                pil_img.thumbnail(max_size, Image.Resampling.LANCZOS)
+                pil_img.thumbnail(max_size, Image.Resampling.BICUBIC)
                 return pil_img.copy()
         except Exception:
             return None
 
     try:
         pil_img = ImageOps.exif_transpose(pil_img)
-        pil_img.thumbnail(max_size, Image.Resampling.LANCZOS)
+        pil_img.thumbnail(max_size, Image.Resampling.BICUBIC)
         return pil_img
     except Exception:
         return None

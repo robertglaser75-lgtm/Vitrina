@@ -1577,18 +1577,15 @@ class CullingTabView(QWidget):
             if hasattr(self, "filmstrip") and disp_key in self.filmstrip._thumb_cache:
                 low_res = self.filmstrip._thumb_cache[disp_key]
                 self.canvas.set_pixmap(low_res, keep_zoom=False)
-
-            pil_img = load_preview_image(disp_path, max_dim=3840)
-            if pil_img:
-                if pil_img.mode != "RGB":
-                    pil_img = pil_img.convert("RGB")
-                data = pil_img.tobytes("raw", "RGB")
-                qimg = QImage(data, pil_img.width, pil_img.height, pil_img.width * 3, QImage.Format.Format_RGB888)
-                pix = QPixmap.fromImage(qimg)
-                self._add_to_preview_cache(disp_key, pix)
-                self.canvas.set_pixmap(pix, keep_zoom=False)
-            else:
-                self.canvas.set_pixmap(None)
+            if disp_key not in self._prefetched_paths:
+                self._prefetched_paths.add(disp_key)
+                task = PreviewTask(
+                    path=disp_path,
+                    key_path=disp_key,
+                    signals=self._preview_signals,
+                    max_dim=3840,
+                )
+                QThreadPool.globalInstance().start(task)
 
         # Trigger background lookahead prefetching for adjacent images
         self._prefetch_adjacent_previews(self.current_idx)
@@ -1626,7 +1623,7 @@ class CullingTabView(QWidget):
             if 0 <= self.current_idx < len(self.filtered_items):
                 cur_p = str(self.filtered_items[self.current_idx].current_display_path)
                 if cur_p == path_str:
-                    self.canvas.set_pixmap(pix, keep_zoom=True)
+                    self.canvas.set_pixmap(pix, keep_zoom=(self.canvas._zoom_mode == "actual"))
 
     def _reapply_filter_if_needed(self):
         """Re-evaluates the active filter when mutable item metadata changes."""

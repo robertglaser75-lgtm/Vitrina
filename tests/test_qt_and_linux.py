@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.7")
+        self.assertEqual(__version__, "0.38.8")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2814,6 +2814,32 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(len(progress_calls), 6)
             for i in range(6):
                 self.assertTrue((proj.folder_path / f"P_{i}.jpg").exists())
+
+    def test_async_culling_preview_and_thumbnail_draft(self):
+        from PIL import Image
+        from PySide6.QtCore import QThreadPool
+        from core.thumbnail import generate_thumbnail
+        from gui_qt.models.culling_model import CullingItem
+        from gui_qt.views.culling_tab import CullingTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            jpg = root / "large.jpg"
+            Image.new("RGB", (2400, 1600), color=(90, 140, 210)).save(jpg, format="JPEG")
+
+            thumb = generate_thumbnail(jpg, (160, 160))
+            self.assertIsNotNone(thumb)
+            self.assertLessEqual(max(thumb.width, thumb.height), 160)
+
+            cfg = AppConfig(culling_root_folder=str(root), target_dir=str(root))
+            tab = CullingTabView(cfg)
+            tab.items = [CullingItem(primary_path=jpg)]
+            tab._apply_filter(keep_current=False)
+
+            QThreadPool.globalInstance().waitForDone(3000)
+            QApplication.processEvents()
+            self.assertIn(str(jpg), tab._preview_cache)
+            tab.close()
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker
