@@ -1,20 +1,111 @@
-"""Modern Fluent Dark Splash Screen for Vitrina."""
+"""Modern Fluent Dark Splash Screen with animated rotating camera lens for Vitrina."""
 
+import math
 from pathlib import Path
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QProgressBar,
-    QSplashScreen, QVBoxLayout, QWidget, QApplication
+    QApplication, QFrame, QHBoxLayout, QLabel, QSplashScreen, QVBoxLayout, QWidget
 )
 
 from core.version import __version__
 
 
+class CameraLensWidget(QWidget):
+    """Stylized vector camera with a smoothly rotating lens ring and aperture blades."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(160, 108)
+        self._angle: float = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(30)
+        self._timer.timeout.connect(self._advance)
+        self._timer.start()
+
+    def _advance(self):
+        self._angle = (self._angle + 5.0) % 360.0
+        self.update()
+
+    def stop(self):
+        if self._timer.isActive():
+            self._timer.stop()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        w, h = self.width(), self.height()
+        cx, cy = w / 2.0, h / 2.0 + 5.0
+
+        # Camera top prism / viewfinder hump
+        prism = QPainterPath()
+        prism.moveTo(cx - 28, cy - 30)
+        prism.lineTo(cx - 20, cy - 44)
+        prism.lineTo(cx + 20, cy - 44)
+        prism.lineTo(cx + 28, cy - 30)
+        prism.closeSubpath()
+        painter.fillPath(prism, QBrush(QColor("#2c2f35")))
+        painter.setPen(QPen(QColor("#484c55"), 1.5))
+        painter.drawPath(prism)
+
+        # Shutter release button
+        painter.fillRect(QRectF(cx + 36, cy - 35, 14, 5), QBrush(QColor("#38bdf8")))
+
+        # Camera main body
+        body_rect = QRectF(cx - 58, cy - 30, 116, 68)
+        painter.setBrush(QBrush(QColor("#222428")))
+        painter.setPen(QPen(QColor("#484c55"), 1.8))
+        painter.drawRoundedRect(body_rect, 10.0, 10.0)
+
+        # Subtle grip accent
+        painter.setBrush(QBrush(QColor("#18191c")))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(QRectF(cx - 52, cy - 22, 14, 52), 4.0, 4.0)
+
+        # Outer lens barrel
+        painter.setBrush(QBrush(QColor("#141518")))
+        painter.setPen(QPen(QColor("#38bdf8"), 2.2))
+        painter.drawEllipse(QPointF(cx, cy + 4), 27.0, 27.0)
+
+        # Rotating focus/aperture ring ticks
+        painter.save()
+        painter.translate(cx, cy + 4)
+        painter.rotate(self._angle)
+
+        tick_pen = QPen(QColor("#9ca3af"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        painter.setPen(tick_pen)
+        for i in range(12):
+            ang = i * (2.0 * math.pi / 12.0)
+            r1, r2 = 20.5, 24.5
+            painter.drawLine(
+                QPointF(r1 * math.cos(ang), r1 * math.sin(ang)),
+                QPointF(r2 * math.cos(ang), r2 * math.sin(ang)),
+            )
+
+        # Rotating inner aperture blades
+        blade_pen = QPen(QColor("#38bdf8"), 1.4)
+        painter.setPen(blade_pen)
+        for i in range(6):
+            ang = i * (math.pi / 3.0)
+            p1 = QPointF(16.0 * math.cos(ang), 16.0 * math.sin(ang))
+            p2 = QPointF(7.5 * math.cos(ang + 0.65), 7.5 * math.sin(ang + 0.65))
+            painter.drawLine(p1, p2)
+
+        painter.restore()
+
+        # Inner glass reflection
+        painter.setBrush(QBrush(QColor("#0f172a")))
+        painter.setPen(QPen(QColor("#35383f"), 1.2))
+        painter.drawEllipse(QPointF(cx, cy + 4), 9.0, 9.0)
+        painter.setBrush(QBrush(QColor("#7dd3fc")))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(QPointF(cx - 3.0, cy + 1.0), 2.5, 2.5)
+
+
 class VitrinaSplashScreen(QSplashScreen):
     def __init__(self):
-        # Create base pixmap with rounded fluent dark canvas
-        width, height = 540, 300
+        width, height = 520, 310
         pixmap = QPixmap(width, height)
         pixmap.fill(Qt.GlobalColor.transparent)
 
@@ -30,50 +121,40 @@ class VitrinaSplashScreen(QSplashScreen):
         container.setGeometry(0, 0, self.width(), self.height())
         container.setStyleSheet("""
             QFrame#splashCard {
-                background-color: #0f172a;
-                border: 1px solid #334155;
+                background-color: #18191c;
+                border: 1px solid #35383f;
                 border-radius: 12px;
             }
             QLabel {
                 background: transparent;
-                color: #f8fafc;
+                color: #f4f4f5;
                 font-family: 'Segoe UI', Ubuntu, sans-serif;
-            }
-            QProgressBar#splashBar {
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 4px;
-                height: 6px;
-            }
-            QProgressBar#splashBar::chunk {
-                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0284c7, stop:1 #38bdf8);
-                border-radius: 3px;
             }
         """)
 
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(32, 28, 32, 24)
-        layout.setSpacing(12)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(10)
 
         # Header with Logo, Title & Version
         header = QHBoxLayout()
-        header.setSpacing(16)
+        header.setSpacing(14)
 
         lbl_icon = QLabel()
-        icon_path = Path("assets") / "vitrina.png"
+        assets_dir = Path(__file__).resolve().parents[2] / "assets"
+        icon_path = assets_dir / "vitrina.png"
         if not icon_path.exists():
-            icon_path = Path("assets") / "icon_256.png"
+            icon_path = assets_dir / "icon_256.png"
         if not icon_path.exists():
-            icon_path = Path("assets") / "icon.png"
+            icon_path = assets_dir / "icon.png"
         if icon_path.exists():
             pix = QPixmap(str(icon_path)).scaled(
-                64, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                52, 52, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
             lbl_icon.setPixmap(pix)
         else:
             lbl_icon.setText("\U0001F4F8")
-            lbl_icon.setStyleSheet("font-size: 48px;")
-
+            lbl_icon.setStyleSheet("font-size: 38px;")
         header.addWidget(lbl_icon)
 
         title_box = QVBoxLayout()
@@ -83,12 +164,12 @@ class VitrinaSplashScreen(QSplashScreen):
         title_row.setSpacing(10)
 
         lbl_title = QLabel("Vitrina")
-        lbl_title.setStyleSheet("font-size: 26px; font-weight: 800; color: #38bdf8;")
+        lbl_title.setStyleSheet("font-size: 24px; font-weight: 800; color: #38bdf8;")
 
         lbl_ver = QLabel(f"v{__version__}")
         lbl_ver.setStyleSheet(
-            "background-color: #0369a1; color: #e0f2fe; font-size: 11px; "
-            "font-weight: bold; padding: 2px 8px; border-radius: 8px;"
+            "background-color: #2c2f35; color: #e4e4e7; border: 1px solid #484c55; "
+            "font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 8px;"
         )
 
         title_row.addWidget(lbl_title)
@@ -96,37 +177,44 @@ class VitrinaSplashScreen(QSplashScreen):
         title_row.addStretch()
         title_box.addLayout(title_row)
 
-        lbl_subtitle = QLabel("Intelligenter Foto-Importeur & EXIF-Manager")
-        lbl_subtitle.setStyleSheet("font-size: 13px; color: #94a3b8;")
+        lbl_subtitle = QLabel("Foto-Importeur, Sichten & Projekt-Manager")
+        lbl_subtitle.setStyleSheet("font-size: 12px; color: #a1a1aa;")
         title_box.addWidget(lbl_subtitle)
 
         header.addLayout(title_box)
         layout.addLayout(header)
 
-        layout.addStretch()
+        # Center animated stylized camera with rotating lens
+        cam_row = QHBoxLayout()
+        cam_row.addStretch()
+        self.camera_widget = CameraLensWidget(self)
+        cam_row.addWidget(self.camera_widget)
+        cam_row.addStretch()
+        layout.addLayout(cam_row, stretch=1)
 
         # Loading status info
         self.lbl_status = QLabel("Initialisiere Anwendung...")
-        self.lbl_status.setStyleSheet("font-size: 12px; color: #cbd5e1;")
+        self.lbl_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_status.setStyleSheet("font-size: 12px; color: #d4d4d8;")
         layout.addWidget(self.lbl_status)
 
-        # Progress bar
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setObjectName("splashBar")
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(10)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setFixedHeight(6)
-        layout.addWidget(self.progress_bar)
-
     def set_status(self, message: str, step: int, max_steps: int = 5):
-        """Updates the splash progress and message, repainting immediately."""
+        """Updates the splash status message and advances the lens animation."""
         self.lbl_status.setText(message)
-        pct = int((step / max_steps) * 100)
-        self.progress_bar.setValue(pct)
+        if hasattr(self, "camera_widget"):
+            self.camera_widget._advance()
         QApplication.processEvents()
+
+    def finish(self, main_win):
+        if hasattr(self, "camera_widget"):
+            self.camera_widget.stop()
+        super().finish(main_win)
+
+    def closeEvent(self, event):
+        if hasattr(self, "camera_widget"):
+            self.camera_widget.stop()
+        super().closeEvent(event)
 
 
 # Backwards compatibility alias
 FotoDownSplashScreen = VitrinaSplashScreen
-

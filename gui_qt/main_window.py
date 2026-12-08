@@ -962,26 +962,53 @@ class MainWindow(QMainWindow):
             return
         try:
             import ctypes
+            from ctypes import wintypes
             from .styles.icons import get_assets_dir
 
-            ico_path = get_assets_dir() / "icon.ico"
+            assets_dir = get_assets_dir()
+            ico_path = assets_dir / "vitrina.ico"
+            if not ico_path.exists():
+                ico_path = assets_dir / "icon.ico"
             if not ico_path.exists():
                 return
+
             hwnd = int(self.winId())
-            user32 = ctypes.windll.user32
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
             IMAGE_ICON = 1
             LR_LOADFROMFILE = 0x0010
             LR_DEFAULTSIZE = 0x0040
             WM_SETICON = 0x0080
+            GCLP_HICON = -14
+            GCLP_HICONSM = -34
+
+            user32.LoadImageW.argtypes = [
+                wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                ctypes.c_int, ctypes.c_int, wintypes.UINT,
+            ]
+            user32.LoadImageW.restype = wintypes.HANDLE
+
+            user32.SendMessageW.argtypes = [
+                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+            ]
+            user32.SendMessageW.restype = wintypes.LPARAM
 
             hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
             if not hicon_big:
                 hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
             hicon_small = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+
             if hicon_big:
                 user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
+                if hasattr(user32, "SetClassLongPtrW"):
+                    user32.SetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+                    user32.SetClassLongPtrW.restype = ctypes.c_void_p
+                    user32.SetClassLongPtrW(hwnd, GCLP_HICON, hicon_big)
             if hicon_small:
                 user32.SendMessageW(hwnd, WM_SETICON, 0, hicon_small)
+                if hasattr(user32, "SetClassLongPtrW"):
+                    user32.SetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+                    user32.SetClassLongPtrW.restype = ctypes.c_void_p
+                    user32.SetClassLongPtrW(hwnd, GCLP_HICONSM, hicon_small)
         except Exception:
             pass
 

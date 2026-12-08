@@ -8,7 +8,6 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from core.version import __version__
-from .main_window import MainWindow
 from .widgets.splash_screen import VitrinaSplashScreen, FotoDownSplashScreen
 
 
@@ -80,24 +79,29 @@ def run_gui():
         app.setDesktopFileName("vitrina")
     _ensure_linux_desktop_integration()
 
-    # Initialize theme engine with default dark theme (MainWindow synchronizes with config)
-    from .styles.theme import theme_manager
-    theme_manager.apply_theme("dark", app)
-
-    # Set Multi-Resolution Window / Taskbar Icon
+    # Set Multi-Resolution Window / Taskbar Icon BEFORE showing splash/window
     from .styles.icons import load_vitrina_app_icon
     app_icon = load_vitrina_app_icon()
     if not app_icon.isNull():
         app.setWindowIcon(app_icon)
 
-    # Show Splash Screen
+    # Show Splash Screen IMMEDIATELY before heavy MainWindow & stylesheet imports
     splash = VitrinaSplashScreen()
     if not app_icon.isNull():
         splash.setWindowIcon(app_icon)
     splash.show()
+    app.processEvents()
+
     splash.set_status("Lade Farbschema & Ressourcen...", 1, 5)
+    from .styles.theme import theme_manager
+    theme_manager.apply_theme("dark", app)
+
+    splash.set_status("Lade Module...", 2, 5)
+    from .main_window import MainWindow
 
     window = MainWindow(splash=splash)
+    if not app_icon.isNull():
+        window.setWindowIcon(app_icon)
     splash.set_status("Bereit!", 5, 5)
 
     window.show()

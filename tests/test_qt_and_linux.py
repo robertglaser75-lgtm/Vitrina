@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.0")
+        self.assertEqual(__version__, "0.38.1")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2655,6 +2655,20 @@ class TestWorkflowStatusTracking(unittest.TestCase):
 
             culling.close()
             project_tab.close()
+
+    def test_splash_screen_camera_lens_animation(self):
+        from gui_qt.widgets.splash_screen import CameraLensWidget, VitrinaSplashScreen
+
+        splash = VitrinaSplashScreen()
+        self.assertIsInstance(splash.camera_widget, CameraLensWidget)
+        self.assertFalse(hasattr(splash, "progress_bar"))
+        initial_angle = splash.camera_widget._angle
+        splash.set_status("Lade Kamera-Module...", 2, 5)
+        self.assertEqual(splash.lbl_status.text(), "Lade Kamera-Module...")
+        self.assertGreater(splash.camera_widget._angle, initial_angle)
+        splash.camera_widget.grab()  # triggers paintEvent cleanly
+        splash.close()
+        self.assertFalse(splash.camera_widget._timer.isActive())
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker

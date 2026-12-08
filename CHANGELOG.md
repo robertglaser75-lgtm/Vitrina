@@ -3,6 +3,15 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.38.1] - 2026-12-08
+
+### Behoben & Optimiert
+- **Sofortiger Bootscreen mit animierter Kamera (`splash_screen.py`, `app.py`, `vitrina.py`):**
+  - `VitrinaSplashScreen` wird nun sofort nach Start der Qt-App noch vor dem Import von `MainWindow` und dem Laden des Stylesheets angezeigt.
+  - Statt des einfachen Ladebalkens zeigt der Bootscreen im neutral-grauen Design nun eine stilisierte Kamera (`CameraLensWidget`) mit flüssig drehendem Objektiv- und Blendenring.
+- **Taskleisten-Icon unter 64-Bit-Windows (`main_window.py`):**
+  - Korrekte 64-Bit-`ctypes.wintypes`-Signaturen für `LoadImageW`, `SendMessageW` (`WM_SETICON`) und `SetClassLongPtrW` verhindern Handle-Kürzungen auf 64-Bit-Systemen.
+
 ## [0.38.0] - 2026-12-08
 
 ### Hinzugefügt

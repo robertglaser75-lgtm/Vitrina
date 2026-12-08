@@ -18,9 +18,6 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from core.config import AppConfig
-from core.history import ImportHistory
-from core.importer import ImporterEngine
 from core.version import __version__
 
 
@@ -44,6 +41,10 @@ def start_gui(engine: str = "qt"):
 
 def main_cli(args):
     """Executes Vitrina in Command Line Interface mode."""
+    from core.config import AppConfig
+    from core.history import ImportHistory
+    from core.importer import ImporterEngine
+
     config = AppConfig.load()
     if args.source:
         config.source_dir = args.source
