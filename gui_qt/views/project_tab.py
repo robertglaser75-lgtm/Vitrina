@@ -10,11 +10,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt, QSize, QThreadPool, QUrl
+from PySide6.QtCore import Qt, QSize, QThread, QThreadPool, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QImage, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem,
-    QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+    QMessageBox, QProgressDialog, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig
@@ -26,6 +26,28 @@ from gui_qt.styles.icons import (
 )
 from gui_qt.views.culling_tab import CullingCanvasWidget
 from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
+
+
+class _ProjectCopyWorker(QThread):
+    """Background worker for copying project images without blocking the GUI."""
+
+    progress = Signal(int, int, str)
+    finished_copy = Signal(int, int, list)
+
+    def __init__(self, project_manager: ProjectManager, parent=None):
+        super().__init__(parent)
+        self.project_manager = project_manager
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def run(self):
+        copied, skipped, errors = self.project_manager.copy_to_project_folder(
+            progress_callback=lambda d, t, n: self.progress.emit(d, t, n),
+            cancel_check=lambda: self._cancelled,
+        )
+        self.finished_copy.emit(copied, skipped, errors)
 
 
 class ProjectTabView(QWidget):
@@ -455,23 +477,49 @@ class ProjectTabView(QWidget):
         proj = self.project_manager.project
         if proj is None or not proj.marked_paths:
             return
-        copied, skipped, errors = self.project_manager.copy_to_project_folder()
-        self.refresh()
-        if errors:
-            QMessageBox.warning(
-                self,
-                "Kopieren teilweise fehlgeschlagen",
-                f"{copied} kopiert, {skipped} bereits vorhanden, {len(errors)} Fehler:\n"
-                + "\n".join(errors[:5]),
+
+        total = len(proj.marked_paths)
+        progress = QProgressDialog(
+            f"Kopiere {total} Bild(er) in den Projektordner...",
+            "Abbrechen",
+            0,
+            total,
+            self,
+        )
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(150)
+
+        self._copy_worker = _ProjectCopyWorker(self.project_manager, self)
+        self._copy_worker.progress.connect(
+            lambda d, t, n: (
+                progress.setMaximum(max(1, t)),
+                progress.setValue(d),
+                progress.setLabelText(f"Kopiere ({d}/{t}): {n}"),
             )
-        else:
-            QMessageBox.information(
-                self,
-                "In Projektordner kopiert",
-                f"{copied} Bild(er) wurden in den Projektordner kopiert"
-                + (f" ({skipped} bereits vorhanden)." if skipped else ".")
-                + f"\n\nOrdner: {proj.folder_path}",
-            )
+        )
+        progress.canceled.connect(self._copy_worker.cancel)
+
+        def _on_done(copied: int, skipped: int, errors: list):
+            progress.close()
+            self.refresh()
+            if errors:
+                QMessageBox.warning(
+                    self,
+                    "Kopieren teilweise fehlgeschlagen",
+                    f"{copied} kopiert, {skipped} bereits vorhanden, {len(errors)} Fehler:\n"
+                    + "\n".join(errors[:5]),
+                )
+            else:
+                QMessageBox.information(
+                    self,
+                    "In Projektordner kopiert",
+                    f"{copied} Bild(er) wurden in den Projektordner kopiert"
+                    + (f" ({skipped} bereits vorhanden)." if skipped else ".")
+                    + f"\n\nOrdner: {proj.folder_path}",
+                )
+
+        self._copy_worker.finished_copy.connect(_on_done)
+        self._copy_worker.start()
 
     def remove_selected_from_project(self):
         sel = self.list_items.selectedItems()

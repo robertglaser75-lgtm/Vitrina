@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.38.7] - 2026-12-08
+
+### Optimiert
+- **Paralleles EXIF-Laden beim Stapel-Umbenennen (`rename_dialog.py`):**
+  - `_preload_metadata_parallel()` ermittelt fehlende EXIF-Metadaten für große Dateimengen nun parallel über `ThreadPoolExecutor` (bis zu 6 Threads) statt sequenziell.
+- **Paralleles Kopieren mit Fortschrittsdialog im Projekt-Tab (`core/project.py`, `project_tab.py`):**
+  - `ProjectManager.copy_to_project_folder()` kopiert Dateien nun parallel über `ThreadPoolExecutor` (bis zu 4 Threads) inklusive Kollisionsschutz; `ProjectTabView.copy_all_to_folder()` nutzt dafür `_ProjectCopyWorker` (`QThread`) mit `QProgressDialog`, sodass die Oberfläche beim Kopieren vieler Bilder flüssig bleibt.
+
 ## [0.38.6] - 2026-12-08
 
 ### Optimiert

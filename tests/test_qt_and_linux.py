@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.6")
+        self.assertEqual(__version__, "0.38.7")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2776,6 +2776,44 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(pane.all_items[0].rating, 5)
             self.assertEqual(pane.all_items[0].workflow_status, "EDITED")
             pane.close()
+
+    def test_parallel_exif_rename_and_parallel_project_copy(self):
+        from core.project import ProjectManager
+        from gui_qt.dialogs.rename_dialog import BatchRenameDialog
+        from gui_qt.views.transfer_tab import TransferItem
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            src = root / "src"
+            home = root / "home"
+            src.mkdir()
+            home.mkdir()
+
+            items = []
+            for i in range(6):
+                f = src / f"P_{i}.jpg"
+                f.write_bytes(f"data-{i}".encode())
+                items.append(TransferItem.from_path(f))
+
+            cfg = AppConfig()
+            cfg.rename_file_pattern = "{YYYY}_{num:02d}_{orig_name}"
+            dlg = BatchRenameDialog(items=items, folder_path=src, config=cfg)
+            plan = dlg._calculate_plan()
+            self.assertEqual(len(plan), 6)
+            self.assertEqual(len(dlg._metadata_cache), 6)
+            dlg.close()
+
+            pm = ProjectManager(cfg)
+            proj = pm.create_project("ParallelCopy", base_dir=home)
+            pm.add_items([it.path for it in items])
+            progress_calls = []
+            copied, skipped, errors = pm.copy_to_project_folder(
+                progress_callback=lambda d, t, n: progress_calls.append((d, t, n))
+            )
+            self.assertEqual((copied, skipped, errors), (6, 0, []))
+            self.assertEqual(len(progress_calls), 6)
+            for i in range(6):
+                self.assertTrue((proj.folder_path / f"P_{i}.jpg").exists())
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -253,9 +254,12 @@ class ProjectManager:
         return removed
 
     def copy_to_project_folder(
-        self, paths: Optional[Iterable[Path]] = None
+        self,
+        paths: Optional[Iterable[Path]] = None,
+        progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        cancel_check: Optional[Callable[[], bool]] = None,
     ) -> Tuple[int, int, List[str]]:
-        """Copies marked (or specified) images into the temporary project folder."""
+        """Copies marked (or specified) images into the temporary project folder in parallel."""
         if self.project is None:
             return 0, 0, ["Kein aktives Projekt vorhanden."]
 
@@ -269,6 +273,13 @@ class ProjectManager:
             copied_count = 0
             skipped_count = 0
             errors: List[str] = []
+            copy_jobs: List[Tuple[str, Path, Path]] = []
+            reserved_names: set[str] = set()
+            try:
+                for entry in self.project.folder_path.iterdir():
+                    reserved_names.add(entry.name.lower())
+            except OSError:
+                pass
 
             for src in targets:
                 src_key = str(src)
@@ -281,20 +292,40 @@ class ProjectManager:
                     skipped_count += 1
                     continue
 
-                dst = self.project.folder_path / src.name
-                if dst.exists():
+                dst_name = src.name
+                if dst_name.lower() in reserved_names:
                     stem, ext = src.stem, src.suffix
                     counter = 1
-                    while dst.exists():
-                        dst = self.project.folder_path / f"{stem}_{counter}{ext}"
+                    while f"{stem}_{counter}{ext}".lower() in reserved_names:
                         counter += 1
+                    dst_name = f"{stem}_{counter}{ext}"
+                reserved_names.add(dst_name.lower())
+                copy_jobs.append((src_key, src, self.project.folder_path / dst_name))
 
+            def _copy_one(job: Tuple[str, Path, Path]) -> Tuple[str, Path, Optional[str]]:
+                s_key, s_path, d_path = job
+                if cancel_check and cancel_check():
+                    return s_key, d_path, "Abgebrochen"
                 try:
-                    shutil.copy2(src, dst)
-                    self.project.copied_map[src_key] = dst
-                    copied_count += 1
+                    shutil.copy2(s_path, d_path)
+                    return s_key, d_path, None
                 except OSError as exc:
-                    errors.append(f"{src.name}: {exc}")
+                    return s_key, d_path, f"{s_path.name}: {exc}"
+
+            total_jobs = len(copy_jobs)
+            if total_jobs > 0:
+                workers = min(4, total_jobs)
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    for done, (s_key, d_path, err) in enumerate(pool.map(_copy_one, copy_jobs), 1):
+                        if err is None:
+                            self.project.copied_map[s_key] = d_path
+                            copied_count += 1
+                        elif err != "Abgebrochen":
+                            errors.append(err)
+                        if progress_callback:
+                            progress_callback(done, total_jobs, d_path.name)
+                        if cancel_check and cancel_check():
+                            break
 
             if copied_count:
                 self._notify()

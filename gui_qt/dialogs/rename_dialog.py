@@ -5,6 +5,7 @@ using configurable patterns with EXIF placeholders, companion sidecar synchroniz
 collision safety, and real-time preview table.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 import os
@@ -333,6 +334,46 @@ class BatchRenameDialog(QDialog):
             date_source="mtime",
         )
 
+    def _preload_metadata_parallel(
+        self,
+        target_items: List[Any],
+        progress_cb: Optional[Callable[[int, int], bool]] = None,
+    ) -> None:
+        """Extracts EXIF metadata in parallel for uncached items."""
+        uncached: List[Tuple[Any, Path]] = []
+        for it in target_items:
+            p = it.path if hasattr(it, "path") else Path(it)
+            if str(p) not in self._metadata_cache:
+                uncached.append((it, p))
+
+        if len(uncached) <= 1:
+            return
+
+        def _extract_one(entry: Tuple[Any, Path]) -> Tuple[str, MediaMetadata]:
+            item, path = entry
+            try:
+                return str(path), extract_metadata(path)
+            except Exception:
+                size = getattr(item, "size", 0) or 0
+                mtime = getattr(item, "mtime", 0.0) or 0.0
+                return str(path), MediaMetadata(
+                    file_path=path,
+                    orig_name=path.stem,
+                    extension=path.suffix.lower(),
+                    file_size=int(size),
+                    date_taken=datetime.fromtimestamp(mtime) if mtime else datetime.now(),
+                    date_source="mtime",
+                )
+
+        total = len(uncached)
+        workers = min(6, total)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for done, (key, meta) in enumerate(pool.map(_extract_one, uncached), 1):
+                self._metadata_cache[key] = meta
+                if progress_cb is not None and (done % 10 == 0 or done == total):
+                    if not progress_cb(done, total):
+                        break
+
     def _calculate_plan(
         self,
         limit: Optional[int] = None,
@@ -348,6 +389,8 @@ class BatchRenameDialog(QDialog):
         existing_names = self._scan_folder_names()
 
         target_items = self.items[:limit] if limit is not None else self.items
+        if need_exif and len(target_items) > 1:
+            self._preload_metadata_parallel(target_items, progress_cb=progress_cb)
         total = len(target_items)
         plan: List[RenamePlanItem] = []
         claimed_keys: Set[str] = set()
