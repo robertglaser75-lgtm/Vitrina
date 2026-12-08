@@ -94,13 +94,19 @@ class MainWindow(QMainWindow):
             splash.set_status("Erstelle Benutzeroberfläche...", 4, 5)
 
         self._was_maximized_before_fullscreen = False
+        self._splash = splash
         self.project_manager = ProjectManager(self.config)
 
         self._setup_ui()
+        if splash:
+            splash.set_status("Verbinde Signale & Tastenkürzel...", 4, 5)
         self._setup_shortcuts()
         self._connect_signals()
+        if splash:
+            splash.set_status("Lade gespeicherte Einstellungen...", 4, 5)
         self._load_config_to_ui()
         self._init_drive_watcher()
+        self._splash = None
 
         if getattr(self.config, "window_fullscreen", False):
             self.showFullScreen()
@@ -270,14 +276,20 @@ class MainWindow(QMainWindow):
         self.main_workflow_stack.addWidget(self.import_page_widget)
 
         # Page 1: Culling & Review Workflow (Tab 2)
+        if getattr(self, "_splash", None):
+            self._splash.set_status("Lade Sichten & Sortieren...", 4, 5)
         self.culling_tab_view = CullingTabView(self.config, project_manager=self.project_manager)
         self.main_workflow_stack.addWidget(self.culling_tab_view)
 
         # Page 2: Transfer & Archive Workflow (Tab 3)
+        if getattr(self, "_splash", None):
+            self._splash.set_status("Lade Sichern & Archivieren...", 4, 5)
         self.transfer_tab_view = TransferTabView(self.config)
         self.main_workflow_stack.addWidget(self.transfer_tab_view)
 
         # Page 3: Project Collection Workflow (Tab 4)
+        if getattr(self, "_splash", None):
+            self._splash.set_status("Lade Projekt-Ansicht...", 4, 5)
         self.project_tab_view = ProjectTabView(self.config, project_manager=self.project_manager)
         self.main_workflow_stack.addWidget(self.project_tab_view)
 

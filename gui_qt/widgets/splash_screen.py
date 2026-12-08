@@ -2,6 +2,7 @@
 
 import math
 from pathlib import Path
+import time
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
@@ -17,15 +18,25 @@ class CameraLensWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(160, 108)
+        self._start_time: float = time.monotonic()
         self._angle: float = 0.0
         self._timer = QTimer(self)
-        self._timer.setInterval(30)
+        self._timer.setInterval(25)
         self._timer.timeout.connect(self._advance)
         self._timer.start()
 
+    def _compute_angle(self) -> float:
+        elapsed_deg = (time.monotonic() - self._start_time) * 180.0
+        return max(self._angle + 3.0, elapsed_deg)
+
     def _advance(self):
-        self._angle = (self._angle + 5.0) % 360.0
+        self._angle = self._compute_angle()
         self.update()
+
+    def pump_frame(self):
+        """Immediately advances and repaints the rotating lens during synchronous init."""
+        self._angle = self._compute_angle()
+        self.repaint()
 
     def stop(self):
         if self._timer.isActive():
@@ -71,7 +82,7 @@ class CameraLensWidget(QWidget):
         # Rotating focus/aperture ring ticks
         painter.save()
         painter.translate(cx, cy + 4)
-        painter.rotate(self._angle)
+        painter.rotate(self._angle % 360.0)
 
         tick_pen = QPen(QColor("#9ca3af"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
         painter.setPen(tick_pen)
@@ -201,8 +212,12 @@ class VitrinaSplashScreen(QSplashScreen):
     def set_status(self, message: str, step: int, max_steps: int = 5):
         """Updates the splash status message and advances the lens animation."""
         self.lbl_status.setText(message)
+        self.pump()
+
+    def pump(self):
+        """Pumps Qt events and repaints the rotating camera lens immediately."""
         if hasattr(self, "camera_widget"):
-            self.camera_widget._advance()
+            self.camera_widget.pump_frame()
         QApplication.processEvents()
 
     def finish(self, main_win):
