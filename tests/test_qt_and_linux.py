@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.3")
+        self.assertEqual(__version__, "0.38.4")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2717,6 +2717,35 @@ class TestWorkflowStatusTracking(unittest.TestCase):
 
         self.assertEqual(icon_p.pixmap(220, 165).size(), QSize(220, 165))
         self.assertEqual(icon_l.pixmap(220, 165).size(), QSize(220, 165))
+
+    def test_culling_tree_delete_empty_folders(self):
+        from unittest.mock import patch
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            empty_dir = root / "Leer"
+            non_empty_dir = root / "Voll"
+            empty_dir.mkdir()
+            non_empty_dir.mkdir()
+            (non_empty_dir / "keep.jpg").write_bytes(b"img")
+
+            cfg = AppConfig(culling_root_folder=str(root))
+            tree = CullingDirectoryTreeWidget(cfg)
+            tree.set_root_folder(root)
+
+            # Non-empty folder is rejected safely
+            with patch("gui_qt.views.culling_tree.QMessageBox.warning") as mock_warn:
+                deleted_non = tree.delete_empty_folders(source_folders=[non_empty_dir], confirm=False)
+                self.assertEqual(deleted_non, [])
+                mock_warn.assert_called_once()
+            self.assertTrue(non_empty_dir.exists())
+
+            # Empty folder is deleted cleanly
+            deleted_ok = tree.delete_empty_folders(source_folders=[empty_dir], confirm=False)
+            self.assertEqual(deleted_ok, [empty_dir])
+            self.assertFalse(empty_dir.exists())
+            tree.close()
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker

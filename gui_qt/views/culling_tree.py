@@ -31,7 +31,7 @@ from gui_qt.models.culling_model import count_folder_images
 from gui_qt.styles.icons import (
     get_collapse_panel_icon, get_columns_icon, get_folder_icon,
     get_minus_icon, get_move_icon, get_plus_icon, get_refresh_icon,
-    get_rename_icon, get_sort_icon, get_icon_color
+    get_rename_icon, get_sort_icon, get_trash_icon, get_icon_color
 )
 from gui_qt.styles.theme import theme_manager
 from gui_qt.widgets.elided_label import ElidedLabel
@@ -49,6 +49,7 @@ class CullingDirectoryTreeWidget(QWidget):
     merge_requested = Signal(list, object)  # (source_folders: List[Path], target_folder: Optional[Path])
     folder_moved = Signal(Path, Path)  # (old_path, new_path)
     folder_renamed = Signal(Path, Path)  # (old_path, new_path)
+    folder_deleted = Signal(Path)  # (deleted_path)
 
     _instances: "weakref.WeakSet[CullingDirectoryTreeWidget]" = weakref.WeakSet()
     MIN_COL_WIDTHS: Dict[int, int] = {
@@ -161,6 +162,15 @@ class CullingDirectoryTreeWidget(QWidget):
         self.btn_rename_folder.clicked.connect(lambda: self.rename_folder())
         title_row.addWidget(self.btn_rename_folder)
 
+        self.btn_delete_folder = QPushButton()
+        self.btn_delete_folder.setObjectName("treeToolBtn")
+        self.btn_delete_folder.setIcon(get_trash_icon("#f87171", 13))
+        self.btn_delete_folder.setIconSize(QSize(13, 13))
+        self.btn_delete_folder.setFixedSize(24, 22)
+        self.btn_delete_folder.setToolTip("Leere(n) ausgewählte(n) Ordner löschen [Entf]")
+        self.btn_delete_folder.clicked.connect(lambda: self.delete_empty_folders())
+        title_row.addWidget(self.btn_delete_folder)
+
         self.btn_change_root = QPushButton()
         self.btn_change_root.setObjectName("treeToolBtn")
         self.btn_change_root.setIcon(get_folder_icon(get_icon_color("accent"), 13))
@@ -222,6 +232,9 @@ class CullingDirectoryTreeWidget(QWidget):
         self._shortcut_rename = QShortcut(QKeySequence(Qt.Key.Key_F2), self.tree_view)
         self._shortcut_rename.setContext(Qt.ShortcutContext.WidgetShortcut)
         self._shortcut_rename.activated.connect(lambda: self.rename_folder())
+        self._shortcut_delete = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.tree_view)
+        self._shortcut_delete.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self._shortcut_delete.activated.connect(lambda: self.delete_empty_folders())
 
         # Connect collapse button now that tree_view exists
         self.btn_collapse_all.clicked.connect(self.tree_view.collapseAll)
@@ -315,8 +328,9 @@ class CullingDirectoryTreeWidget(QWidget):
         """Minimum width needed to display all header icon buttons without clipping."""
         buttons = [
             self.btn_columns, self.btn_sort, self.btn_refresh, self.btn_new_folder,
-            self.btn_move_folder, self.btn_rename_folder, self.btn_change_root,
-            self.btn_expand_all, self.btn_collapse_all, self.btn_collapse_panel,
+            self.btn_move_folder, self.btn_rename_folder, self.btn_delete_folder,
+            self.btn_change_root, self.btn_expand_all, self.btn_collapse_all,
+            self.btn_collapse_panel,
         ]
         visible_w = sum(b.width() or 24 for b in buttons if b.isVisible())
         return max(190, visible_w + 36)
@@ -945,6 +959,114 @@ class CullingDirectoryTreeWidget(QWidget):
         self.folder_selected.emit(dest)
         return dest
 
+    @staticmethod
+    def _is_folder_empty(folder: Path) -> bool:
+        try:
+            with os.scandir(folder) as it:
+                return next(it, None) is None
+        except OSError:
+            return False
+
+    def delete_empty_folders(
+        self,
+        source_folders: Optional[List[Path]] = None,
+        confirm: bool = True,
+    ) -> List[Path]:
+        """Deletes the selected empty folder(s) after verifying they contain no files or subfolders."""
+        if source_folders is not None:
+            candidates = [Path(p) for p in source_folders]
+        else:
+            candidates = self.get_selected_folders()
+            if not candidates:
+                cur = self.get_current_folder()
+                if cur:
+                    candidates = [cur]
+
+        if not candidates:
+            QMessageBox.information(self, "Ordner löschen", "Bitte wählen Sie mindestens einen leeren Ordner aus.")
+            return []
+
+        root_res = self.root_path.resolve() if self.root_path else None
+        empty_targets: List[Path] = []
+        non_empty: List[Path] = []
+        root_blocked = False
+
+        for p in candidates:
+            if not p.exists() or not p.is_dir():
+                continue
+            if root_res and p.resolve() == root_res:
+                root_blocked = True
+                continue
+            if self._is_folder_empty(p):
+                empty_targets.append(p)
+            else:
+                non_empty.append(p)
+
+        if non_empty:
+            names = "\n".join(f"• {p.name}" for p in non_empty[:6])
+            QMessageBox.warning(
+                self,
+                "Ordner nicht leer",
+                "Nur leere Ordner können gelöscht werden.\n"
+                f"Folgende Ordner enthalten noch Dateien oder Unterordner:\n{names}",
+            )
+            if not empty_targets:
+                return []
+        elif root_blocked and not empty_targets:
+            QMessageBox.warning(
+                self,
+                "Einstiegspunkt",
+                "Der aktuell aktive Einstiegspunkt kann nicht gelöscht werden.",
+            )
+            return []
+
+        if not empty_targets:
+            return []
+
+        if confirm:
+            if len(empty_targets) == 1:
+                prompt = f"Möchten Sie den leeren Ordner wirklich löschen?\n\n{empty_targets[0]}"
+            else:
+                names = "\n".join(f"• {p.name}" for p in empty_targets[:8])
+                prompt = f"Möchten Sie {len(empty_targets)} leere Ordner wirklich löschen?\n\n{names}"
+            ret = QMessageBox.question(
+                self,
+                "Leere Ordner löschen",
+                prompt,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if ret != QMessageBox.StandardButton.Yes:
+                return []
+
+        deleted: List[Path] = []
+        errors: List[str] = []
+        fallback_parent: Optional[Path] = None
+        for p in empty_targets:
+            try:
+                parent_dir = p.parent
+                p.rmdir()
+                deleted.append(p)
+                if fallback_parent is None and parent_dir.exists():
+                    fallback_parent = parent_dir
+            except OSError as exc:
+                errors.append(f"{p.name}: {exc}")
+
+        if errors:
+            QMessageBox.warning(
+                self,
+                "Löschen teilweise fehlgeschlagen",
+                "\n".join(errors[:5]),
+            )
+
+        if deleted:
+            self.refresh()
+            if fallback_parent:
+                self.select_folder(fallback_parent)
+                self.folder_selected.emit(fallback_parent)
+            for p in deleted:
+                self.folder_deleted.emit(p)
+        return deleted
+
     def _on_context_menu(self, pos):
         """Right-click context menu on a folder."""
         idx = self.tree_view.indexAt(pos)
@@ -980,8 +1102,10 @@ class CullingDirectoryTreeWidget(QWidget):
         act_rename_folder = menu.addAction("✏️ Ordner umbenennen... [F2]")
         if len(selected_folders) > 1:
             act_move_folder = menu.addAction(f"📂 {len(selected_folders)} ausgewählte Ordner verschieben nach...")
+            act_delete_empty = menu.addAction(f"🗑️ {len(selected_folders)} leere Ordner löschen... [Entf]")
         else:
             act_move_folder = menu.addAction("📂 Ordner verschieben nach...")
+            act_delete_empty = menu.addAction("🗑️ Leeren Ordner löschen... [Entf]")
         act_set_root = menu.addAction("📂 Als neuen Einstiegspunkt setzen")
         menu.addSeparator()
         act_merge_selected = None
@@ -1005,6 +1129,9 @@ class CullingDirectoryTreeWidget(QWidget):
         elif action == act_move_folder:
             move_targets = selected_folders if len(selected_folders) > 1 else [folder_p]
             self.move_folders(source_folders=move_targets)
+        elif action == act_delete_empty:
+            del_targets = selected_folders if len(selected_folders) > 1 else [folder_p]
+            self.delete_empty_folders(source_folders=del_targets)
         elif action == act_set_root:
             self.set_root_folder(folder_p)
         elif act_merge_selected and action == act_merge_selected:

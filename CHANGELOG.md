@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.38.4] - 2026-12-08
+
+### Hinzugefügt
+- **Leere Ordner löschen im Verzeichnisbaum (`culling_tree.py`):**
+  - Neuer Toolbar-Button (Papierkorb), Kontextmenü-Eintrag und `Entf`-Tastenkürzel zum sicheren Löschen ausgewählter leerer Ordner (`rmdir()`). Nicht-leere Ordner und der aktive Einstiegspunkt werden geschützt.
+
 ## [0.38.3] - 2026-12-08
 
 ### Behoben
