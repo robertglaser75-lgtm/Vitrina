@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.1")
+        self.assertEqual(__version__, "0.38.2")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2669,6 +2669,41 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         splash.camera_widget.grab()  # triggers paintEvent cleanly
         splash.close()
         self.assertFalse(splash.camera_widget._timer.isActive())
+
+    def test_transfer_move_confirmation_shows_actual_source_folder(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QMessageBox
+        from gui_qt.views.transfer_tab import TransferTabView
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            src = root / "NAS_Quelle"
+            dst = root / "Ziel"
+            src.mkdir()
+            dst.mkdir()
+            f = src / "foto.jpg"
+            f.write_bytes(b"img")
+
+            cfg = AppConfig(transfer_source_dir=str(src), transfer_target_dir=str(dst))
+            tt = TransferTabView(cfg)
+            tt.pane_source.load_folder(src)
+            tt.pane_dest.load_folder(dst)
+            tt.pane_source.select_all()
+
+            with patch("gui_qt.views.transfer_tab.QMessageBox.question", return_value=QMessageBox.StandardButton.No) as mock_q:
+                tt._transfer_selected_move()
+                mock_q.assert_called_once()
+                msg = mock_q.call_args[0][2]
+                self.assertIn(str(src), msg)
+                self.assertNotIn("Laptop", msg)
+
+                mock_q.reset_mock()
+                tt._transfer_all_move()
+                mock_q.assert_called_once()
+                msg_all = mock_q.call_args[0][2]
+                self.assertIn(str(src), msg_all)
+                self.assertNotIn("Laptop", msg_all)
+            tt.close()
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker

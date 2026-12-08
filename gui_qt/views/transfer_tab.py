@@ -1792,7 +1792,7 @@ class TransferTabView(QWidget):
         self.btn_move_all.setObjectName("btnMoveAll")
         self.btn_move_all.setIcon(get_move_icon(size=14, double=True))
         self.btn_move_all.setIconSize(QSize(14, 14))
-        self.btn_move_all.setToolTip("Alle gefilterten Fotos verschieben (vom Laptop löschen)")
+        self.btn_move_all.setToolTip("Alle gefilterten Fotos verschieben (Quelle wird nach Transfer gelöscht)")
         self.btn_move_all.clicked.connect(self._transfer_all_move)
         center_layout.addWidget(self.btn_move_all)
 
@@ -1963,8 +1963,8 @@ class TransferTabView(QWidget):
         ret = QMessageBox.question(
             self,
             "Fotos verschieben",
-            f"Möchten Sie {len(files)} Datei(en) wirklich nach:\n{self.pane_dest.current_folder}\n\nverschieben? "
-            f"(Die Dateien werden nach erfolgreicher Sicherung vom Laptop gelöscht)",
+            f"Möchten Sie {len(files)} Datei(en) wirklich nach:\n{self.pane_dest.current_folder}\n\nverschieben?\n"
+            f"(Die Dateien werden nach erfolgreichem Transfer aus dem Quellordner gelöscht:\n{self.pane_source.current_folder})",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if ret == QMessageBox.StandardButton.Yes:
@@ -1981,8 +1981,8 @@ class TransferTabView(QWidget):
         ret = QMessageBox.question(
             self,
             "Alle gefilterten Fotos verschieben",
-            f"Möchten Sie ALLE {len(files)} aktuell gefilterten Datei(en) nach:\n{self.pane_dest.current_folder}\n\nverschieben? "
-            f"(Die Quelldateien am Laptop werden gelöscht!)",
+            f"Möchten Sie ALLE {len(files)} aktuell gefilterten Datei(en) nach:\n{self.pane_dest.current_folder}\n\nverschieben?\n"
+            f"(Die Quelldateien im Quellordner werden gelöscht:\n{self.pane_source.current_folder})",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if ret == QMessageBox.StandardButton.Yes:
