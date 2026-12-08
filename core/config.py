@@ -202,6 +202,7 @@ class AppConfig:
     active_project_name: str = ""
     active_project_dir: str = ""
     active_project_files: List[str] = field(default_factory=list)
+    saved_projects: List[Dict[str, Any]] = field(default_factory=list)
     project_preview_size: int = 220
     project_view_mode: str = "grid"
 

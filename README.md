@@ -11,7 +11,7 @@ Lauffähig unter **Windows** und **Linux**.
 - 📁 **4. Hauptfunktion: Projekt (Temporärer Sammelordner z. B. für CEWE Fotowelt):**
   - **Projekt anlegen:** Erstellt automatisch einen temporären Projektordner im Benutzerverzeichnis (`~/Vitrina_Projekt_<Name>`).
   - **Schnelles Markieren mit `+`:** Einzelne Fotos oder eine Mehrfachauswahl in *„2. Sichten & Sortieren“* (Raster- oder Einzelbildansicht) können direkt mit der Taste `+` (oder dem Button `+ Projekt [+]`) für das aktive Projekt vorgemerkt werden.
-  - **Projekt-Seite (`4. Projekt`):** Stellt alle markierten Bilder gesammelt dar (mit einstellbarer Kachelgröße, Einzelbild- und Vollbild-Vorschau), ermöglicht das Kopieren in den temporären Projektordner, das Entfernen einzelner Bilder sowie das saubere Schließen des Projekts inklusive Löschen des temporären Ordners.
+  - **Projekt-Seite (`Projekt`):** Stellt alle markierten Bilder gesammelt dar (mit einstellbarer Kachelgröße, Einzelbild- und Vollbild-Vorschau), speichert Projekte dauerhaft zum späteren Wiederaufrufen (`Gespeicherte Projekte`), ermöglicht das Kopieren in den Projektordner, das Entfernen einzelner Bilder sowie das getrennte **Speichern & Schließen** oder endgültige **Löschen** inklusive Projektordner.
 - 📊 **Hintergrund-Performance-Tracking:** Protokolliert zentrale Abläufe (Scans, Vorschau-Laden, Umbenennen, Transfer, Projekt-Kopie) ressourcenschonend im Hintergrund (`perf_trace.jsonl`) zur gezielten Optimierung.
 
 - 💾 **3. Hauptfunktion: Sichern & Archivieren (NAS- & Speicher-Transfer):**

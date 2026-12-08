@@ -22,7 +22,7 @@ from core.project import ProjectManager
 from core.thumbnail import load_preview_image
 from gui_qt.styles.icons import (
     get_copy_to_folder_icon, get_folder_open_icon, get_fullscreen_icon,
-    get_grid_icon, get_project_icon, get_trash_icon
+    get_grid_icon, get_project_icon, get_save_icon, get_trash_icon
 )
 from gui_qt.views.culling_tab import CullingCanvasWidget
 from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
@@ -101,12 +101,35 @@ class ProjectTabView(QWidget):
         self.btn_open_folder.clicked.connect(self._open_project_folder)
         top_row.addWidget(self.btn_open_folder)
 
-        self.btn_close_project = QPushButton("Projekt schließen && löschen")
-        self.btn_close_project.setIcon(get_trash_icon("#ef4444", 14))
+        self.btn_close_project = QPushButton("Speichern && schließen")
+        self.btn_close_project.setIcon(get_save_icon("#38bdf8", 14))
+        self.btn_close_project.setToolTip("Aktives Projekt speichern und schließen (kann später wieder geöffnet werden)")
         self.btn_close_project.clicked.connect(self.close_project_interactive)
         top_row.addWidget(self.btn_close_project)
 
+        self.btn_delete_project = QPushButton("Projekt löschen")
+        self.btn_delete_project.setIcon(get_trash_icon("#ef4444", 14))
+        self.btn_delete_project.setToolTip("Ausgewähltes Projekt und den temporären Ordner endgültig löschen")
+        self.btn_delete_project.clicked.connect(self.delete_project_interactive)
+        top_row.addWidget(self.btn_delete_project)
+
         card_layout.addLayout(top_row)
+
+        # Saved Projects Selector Row
+        saved_row = QHBoxLayout()
+        saved_row.setSpacing(8)
+
+        lbl_saved = QLabel("Gespeicherte Projekte:")
+        lbl_saved.setStyleSheet("font-size: 11px; color: #a1a1aa; font-weight: 600;")
+        saved_row.addWidget(lbl_saved)
+
+        self.combo_saved_projects = QComboBox()
+        self.combo_saved_projects.setMinimumWidth(240)
+        self.combo_saved_projects.setToolTip("Gespeichertes Projekt auswählen, um es wieder aufzurufen")
+        self.combo_saved_projects.currentIndexChanged.connect(self._on_saved_project_selected)
+        saved_row.addWidget(self.combo_saved_projects, stretch=1)
+
+        card_layout.addLayout(saved_row)
 
         # Action & Preview Size Row
         action_row = QHBoxLayout()
@@ -266,18 +289,6 @@ class ProjectTabView(QWidget):
 
     def create_project_interactive(self) -> bool:
         """Prompts for a project name and creates a temporary folder in the user's home directory."""
-        if self.project_manager.has_active_project:
-            ret = QMessageBox.question(
-                self,
-                "Aktives Projekt ersetzen?",
-                f"Es ist bereits das Projekt '{self.project_manager.project.name}' aktiv.\n"
-                "Soll es geschlossen (inkl. Löschen des temporären Ordners) und ein neues Projekt angelegt werden?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            )
-            if ret != QMessageBox.StandardButton.Yes:
-                return False
-            self.project_manager.close_project(delete_folder=True)
-
         name, ok = QInputDialog.getText(
             self,
             "Neues Projekt anlegen",
@@ -289,7 +300,35 @@ class ProjectTabView(QWidget):
         self.project_manager.create_project(name)
         return True
 
+    def _on_saved_project_selected(self, index: int):
+        proj_id = self.combo_saved_projects.itemData(index)
+        if not proj_id:
+            return
+        if self.project_manager.project and self.project_manager.project.project_id == proj_id:
+            return
+        self.project_manager.load_project(str(proj_id))
+
+    def _refresh_saved_projects_combo(self):
+        saved = self.project_manager.list_saved_projects()
+        active_id = self.project_manager.project.project_id if self.project_manager.project else None
+        self.combo_saved_projects.blockSignals(True)
+        self.combo_saved_projects.clear()
+        self.combo_saved_projects.addItem(
+            "— Gespeichertes Projekt wählen —" if saved else "— Keine gespeicherten Projekte —",
+            None,
+        )
+        active_combo_idx = 0
+        for rec in saved:
+            cnt = len(rec.get("marked_paths") or [])
+            label = f"{rec.get('name', 'Projekt')} ({cnt} Bild{'er' if cnt != 1 else ''})"
+            self.combo_saved_projects.addItem(label, rec.get("id"))
+            if active_id and rec.get("id") == active_id:
+                active_combo_idx = self.combo_saved_projects.count() - 1
+        self.combo_saved_projects.setCurrentIndex(active_combo_idx)
+        self.combo_saved_projects.blockSignals(False)
+
     def refresh(self):
+        self._refresh_saved_projects_combo()
         proj = self.project_manager.project
         icon_w, icon_h, tile_w, tile_h = self._tile_dimensions()
         self.list_items.blockSignals(True)
@@ -408,8 +447,10 @@ class ProjectTabView(QWidget):
         has_proj = proj is not None
         has_items = has_proj and len(proj.marked_paths) > 0
         has_sel = len(self.list_items.selectedItems()) > 0
+        has_target_to_delete = has_proj or bool(self.combo_saved_projects.currentData())
         self.btn_open_folder.setEnabled(has_proj)
         self.btn_close_project.setEnabled(has_proj)
+        self.btn_delete_project.setEnabled(has_target_to_delete)
         self.btn_copy_to_folder.setEnabled(has_items)
         self.btn_remove_selected.setEnabled(has_sel)
         self.btn_fullscreen.setEnabled(has_items)
@@ -454,20 +495,36 @@ class ProjectTabView(QWidget):
         proj = self.project_manager.project
         if proj is None:
             return
+        ok, msg = self.project_manager.close_project(delete_folder=False)
+        if ok:
+            QMessageBox.information(self, "Projekt gespeichert & geschlossen", msg)
+        else:
+            QMessageBox.warning(self, "Fehler beim Schließen", msg)
+
+    def delete_project_interactive(self):
+        proj = self.project_manager.project
+        target_id = proj.project_id if proj is not None else self.combo_saved_projects.currentData()
+        if not target_id:
+            return
+        saved = self.project_manager.list_saved_projects()
+        rec = next((r for r in saved if r.get("id") == target_id), None)
+        name = (rec.get("name") if rec else (proj.name if proj else "Projekt"))
+        folder = (rec.get("folder_path") if rec else (str(proj.folder_path) if proj else ""))
+
         ret = QMessageBox.question(
             self,
-            "Projekt schließen & Temp-Ordner löschen",
-            f"Möchten Sie das Projekt '{proj.name}' wirklich schließen?\n\n"
-            f"Der temporäre Ordner wird dabei gelöscht:\n{proj.folder_path}",
+            "Projekt endgültig löschen",
+            f"Möchten Sie das Projekt '{name}' wirklich löschen?\n\n"
+            f"Der zugehörige Ordner wird dabei ebenfalls gelöscht:\n{folder}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if ret != QMessageBox.StandardButton.Yes:
             return
-        ok, msg = self.project_manager.close_project(delete_folder=True)
+        ok, msg = self.project_manager.delete_project(target_id, delete_folder=True)
         if ok:
-            QMessageBox.information(self, "Projekt geschlossen", msg)
+            QMessageBox.information(self, "Projekt gelöscht", msg)
         else:
-            QMessageBox.warning(self, "Fehler beim Schließen", msg)
+            QMessageBox.warning(self, "Fehler beim Löschen", msg)
 
     def open_fullscreen_preview(self):
         proj = self.project_manager.project

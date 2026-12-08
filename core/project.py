@@ -7,7 +7,8 @@ from datetime import datetime
 from pathlib import Path
 import re
 import shutil
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+import uuid
 
 from .perf_tracker import perf_tracker
 
@@ -27,6 +28,8 @@ class ActiveProject:
     folder_path: Path
     marked_paths: List[Path] = field(default_factory=list)
     copied_map: Dict[str, Path] = field(default_factory=dict)
+    project_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    updated_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     def is_marked(self, path: Path) -> bool:
         key = str(path)
@@ -39,13 +42,23 @@ class ActiveProject:
         direct = self.folder_path / path.name
         return direct.exists()
 
+    def to_record(self) -> Dict[str, Any]:
+        return {
+            "id": self.project_id,
+            "name": self.name,
+            "folder_path": str(self.folder_path),
+            "marked_paths": [str(p) for p in self.marked_paths],
+            "updated_at": self.updated_at,
+        }
+
 
 class ProjectManager:
-    """Manages creating, populating, copying, and closing temporary photo projects."""
+    """Manages creating, saving, reloading, copying, and deleting photo projects."""
 
     def __init__(self, config=None):
         self.config = config
         self.project: Optional[ActiveProject] = None
+        self._saved_projects: List[Dict[str, Any]] = []
         self._listeners: List[Callable[[], None]] = []
         self._restore_from_config()
 
@@ -64,6 +77,9 @@ class ProjectManager:
     def _restore_from_config(self) -> None:
         if not self.config:
             return
+        raw_saved = getattr(self.config, "saved_projects", None) or []
+        self._saved_projects = [dict(rec) for rec in raw_saved if isinstance(rec, dict) and rec.get("folder_path")]
+
         proj_dir_str = getattr(self.config, "active_project_dir", "") or ""
         proj_name = getattr(self.config, "active_project_name", "") or ""
         if not proj_dir_str:
@@ -71,23 +87,59 @@ class ProjectManager:
         proj_dir = Path(proj_dir_str)
         if not proj_dir.exists() or not proj_dir.is_dir():
             return
+
         raw_files = getattr(self.config, "active_project_files", []) or []
         marked = [Path(p) for p in raw_files if p]
-        copied_map: Dict[str, Path] = {}
-        for p in marked:
-            candidate = proj_dir / p.name
-            if candidate.exists():
-                copied_map[str(p)] = candidate
-        self.project = ActiveProject(
+        matched_rec = next(
+            (r for r in self._saved_projects if r.get("folder_path") == str(proj_dir)),
+            None,
+        )
+        proj_id = matched_rec.get("id") if matched_rec and matched_rec.get("id") else uuid.uuid4().hex[:12]
+        self.project = self._build_active_project(
+            project_id=proj_id,
             name=proj_name or proj_dir.name,
             folder_path=proj_dir,
             marked_paths=marked,
+        )
+        self._upsert_saved_project(self.project)
+
+    @staticmethod
+    def _build_active_project(
+        project_id: str,
+        name: str,
+        folder_path: Path,
+        marked_paths: List[Path],
+        updated_at: Optional[str] = None,
+    ) -> ActiveProject:
+        copied_map: Dict[str, Path] = {}
+        for p in marked_paths:
+            candidate = folder_path / p.name
+            if candidate.exists():
+                copied_map[str(p)] = candidate
+        return ActiveProject(
+            name=name,
+            folder_path=folder_path,
+            marked_paths=marked_paths,
             copied_map=copied_map,
+            project_id=project_id,
+            updated_at=updated_at or datetime.now().isoformat(timespec="seconds"),
         )
 
+    def _upsert_saved_project(self, proj: ActiveProject) -> None:
+        proj.updated_at = datetime.now().isoformat(timespec="seconds")
+        rec = proj.to_record()
+        for idx, existing in enumerate(self._saved_projects):
+            if existing.get("id") == proj.project_id or existing.get("folder_path") == rec["folder_path"]:
+                self._saved_projects[idx] = rec
+                return
+        self._saved_projects.append(rec)
+
     def _save_to_config(self) -> None:
+        if self.project is not None:
+            self._upsert_saved_project(self.project)
         if not self.config:
             return
+        self.config.saved_projects = [dict(r) for r in self._saved_projects]
         if self.project is None:
             self.config.active_project_name = ""
             self.config.active_project_dir = ""
@@ -105,11 +157,18 @@ class ProjectManager:
     def has_active_project(self) -> bool:
         return self.project is not None
 
+    def list_saved_projects(self) -> List[Dict[str, Any]]:
+        """Returns all saved project records."""
+        return [dict(r) for r in self._saved_projects]
+
     def is_marked(self, path: Path) -> bool:
         return self.project is not None and self.project.is_marked(path)
 
     def create_project(self, name: str = "", base_dir: Optional[Path] = None) -> ActiveProject:
         """Creates a new project and a temporary directory in the user's home folder."""
+        if self.project is not None:
+            self._upsert_saved_project(self.project)
+
         root = Path(base_dir) if base_dir else Path.home()
         root.mkdir(parents=True, exist_ok=True)
         display_name = name.strip() or f"Projekt {datetime.now().strftime('%Y-%m-%d %H:%M')}"
@@ -123,6 +182,35 @@ class ProjectManager:
         folder.mkdir(parents=True, exist_ok=True)
 
         self.project = ActiveProject(name=display_name, folder_path=folder)
+        self._notify()
+        return self.project
+
+    def save_project(self) -> bool:
+        """Explicitly saves the active project to the saved projects catalog."""
+        if self.project is None:
+            return False
+        self._notify()
+        return True
+
+    def load_project(self, project_id: str) -> Optional[ActiveProject]:
+        """Loads a previously saved project by id (or folder path) and makes it active."""
+        rec = next(
+            (r for r in self._saved_projects if r.get("id") == project_id or r.get("folder_path") == project_id),
+            None,
+        )
+        if rec is None:
+            return None
+
+        folder = Path(rec["folder_path"])
+        folder.mkdir(parents=True, exist_ok=True)
+        marked = [Path(p) for p in (rec.get("marked_paths") or []) if p]
+        self.project = self._build_active_project(
+            project_id=str(rec.get("id") or uuid.uuid4().hex[:12]),
+            name=str(rec.get("name") or folder.name),
+            folder_path=folder,
+            marked_paths=marked,
+            updated_at=rec.get("updated_at"),
+        )
         self._notify()
         return self.project
 
@@ -212,23 +300,58 @@ class ProjectManager:
                 self._notify()
             return copied_count, skipped_count, errors
 
-    def close_project(self, delete_folder: bool = True) -> Tuple[bool, str]:
-        """Closes the active project and optionally deletes its temporary folder."""
-        if self.project is None:
-            return False, "Kein aktives Projekt vorhanden."
+    def delete_project(
+        self, project_id: Optional[str] = None, delete_folder: bool = True
+    ) -> Tuple[bool, str]:
+        """Deletes a saved project from the catalog and optionally removes its folder."""
+        target_rec = None
+        if project_id is not None:
+            target_rec = next(
+                (r for r in self._saved_projects if r.get("id") == project_id or r.get("folder_path") == project_id),
+                None,
+            )
+        elif self.project is not None:
+            target_rec = self.project.to_record()
 
-        folder = self.project.folder_path
-        name = self.project.name
-        deleted = False
+        if target_rec is None:
+            return False, "Kein passendes Projekt zum Löschen gefunden."
+
+        folder = Path(target_rec["folder_path"])
+        name = str(target_rec.get("name") or folder.name)
+        deleted_dir = False
         if delete_folder and folder.exists():
             try:
                 shutil.rmtree(folder)
-                deleted = True
+                deleted_dir = True
             except OSError as exc:
-                return False, f"Temporärer Ordner konnte nicht gelöscht werden: {exc}"
+                return False, f"Projektordner konnte nicht gelöscht werden: {exc}"
 
+        rec_id = target_rec.get("id")
+        rec_dir = str(folder)
+        self._saved_projects = [
+            r for r in self._saved_projects
+            if r.get("id") != rec_id and r.get("folder_path") != rec_dir
+        ]
+        if self.project is not None and (
+            self.project.project_id == rec_id or str(self.project.folder_path) == rec_dir
+        ):
+            self.project = None
+
+        self._notify()
+        if deleted_dir:
+            return True, f"Projekt '{name}' und zugehöriger Ordner wurden gelöscht."
+        return True, f"Projekt '{name}' wurde gelöscht."
+
+    def close_project(self, delete_folder: bool = False) -> Tuple[bool, str]:
+        """Closes the active project (keeping it saved unless delete_folder=True)."""
+        if self.project is None:
+            return False, "Kein aktives Projekt vorhanden."
+
+        if delete_folder:
+            return self.delete_project(self.project.project_id, delete_folder=True)
+
+        name = self.project.name
+        self._upsert_saved_project(self.project)
         self.project = None
         self._notify()
-        if deleted:
-            return True, f"Projekt '{name}' geschlossen und Ordner gelöscht."
-        return True, f"Projekt '{name}' geschlossen."
+        return True, f"Projekt '{name}' gespeichert und geschlossen."

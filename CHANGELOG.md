@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.38.0] - 2026-12-08
+
+### Hinzugefügt
+- **Gespeicherte Projekte verwalten, wieder aufrufen und löschen (`core/project.py`, `core/config.py`, `project_tab.py`):**
+  - Projekte werden automatisch mit Name, Projektordner und markierten Bildern in `config.json` (`saved_projects`) gespeichert.
+  - Über die neue Auswahl **„Gespeicherte Projekte“** (`combo_saved_projects`) lassen sich gespeicherte Projekte jederzeit wieder öffnen oder zwischen mehreren Projekten wechseln.
+  - **„Speichern & schließen“** legt das aktive Projekt ab, ohne den Ordner zu löschen; **„Projekt löschen“** entfernt ein Projekt endgültig inklusive seines temporären Ordners.
+
 ## [0.37.4] - 2026-12-07
 
 ### Geändert

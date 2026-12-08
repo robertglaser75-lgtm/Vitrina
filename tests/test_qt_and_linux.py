@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.37.4")
+        self.assertEqual(__version__, "0.38.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2628,12 +2628,29 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertFalse((proj.folder_path / "IMG_0000.JPG").exists())
             self.assertTrue((proj.folder_path / "IMG_0002.JPG").exists())
 
-            # Close project and delete temporary folder
+            # Save & close without deleting folder, then reload from saved projects
             folder_path = proj.folder_path
-            ok, _msg = pm.close_project(delete_folder=True)
+            proj_id = proj.project_id
+            ok_close, _ = pm.close_project(delete_folder=False)
+            self.assertTrue(ok_close)
+            self.assertFalse(pm.has_active_project)
+            self.assertTrue(folder_path.exists())
+            self.assertEqual(len(pm.list_saved_projects()), 1)
+
+            # Re-open saved project via combo_saved_projects
+            idx_saved = project_tab.combo_saved_projects.findData(proj_id)
+            self.assertGreater(idx_saved, 0)
+            project_tab.combo_saved_projects.setCurrentIndex(idx_saved)
+            self.assertTrue(pm.has_active_project)
+            self.assertEqual(pm.project.name, "CEWE Fotobuch")
+            self.assertEqual(project_tab.list_items.count(), 1)
+
+            # Delete project and temporary folder permanently
+            ok, _msg = pm.delete_project(proj_id, delete_folder=True)
             self.assertTrue(ok)
             self.assertFalse(pm.has_active_project)
             self.assertFalse(folder_path.exists())
+            self.assertEqual(len(pm.list_saved_projects()), 0)
             self.assertEqual(project_tab.list_items.count(), 0)
 
             culling.close()
