@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.9")
+        self.assertEqual(__version__, "0.38.10")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -4820,6 +4820,17 @@ class TestPackagingSuite(unittest.TestCase):
         import gui_qt.models.culling_model as cm
         self.assertTrue(hasattr(cm, "check_exported_file"))
         self.assertTrue(hasattr(cm, "count_folder_images"))
+
+    def test_config_and_history_paths_are_isolated_in_tests(self):
+        """Ensures tests use an isolated temp AppData path instead of overwriting user config.json."""
+        from core.config import AppConfig
+        from core.history import ImportHistory
+
+        self.assertEqual(os.environ.get("VITRINA_TEST_APPDATA_ISOLATED"), "1")
+        cfg_path = AppConfig.get_default_config_path()
+        self.assertIn("vitrina_test_appdata_", str(cfg_path))
+        hist = ImportHistory()
+        self.assertIn("vitrina_test_appdata_", str(hist.db_path))
 
 
 if __name__ == "__main__":

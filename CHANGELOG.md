@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.38.10] - 2026-12-08
+
+### Behoben
+- **Test-Isolation für Benutzerkonfiguration (`tests/__init__.py`):**
+  - Testläufe isolieren nun `LOCALAPPDATA`, `APPDATA` und `XDG_CONFIG_HOME` in einem temporären Verzeichnis, damit Tests (`MainWindow`, `AppConfig`, `ImportHistory`) niemals die produktive Benutzerkonfiguration (`config.json` / `history.db`) überschreiben.
+
 ## [0.38.9] - 2026-12-08
 
 ### Behoben

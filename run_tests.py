@@ -10,6 +10,7 @@ import unittest
 def main() -> None:
     os.environ.setdefault("VITRINA_HEADLESS_TEST", "1")
     os.environ.setdefault("FOTODOWN_HEADLESS_TEST", "1")
+    import tests  # noqa: F401 - ensures AppData/config isolation before test discovery
     loader = unittest.TestLoader()
     suite = loader.discover("tests")
     runner = unittest.TextTestRunner(verbosity=2)
