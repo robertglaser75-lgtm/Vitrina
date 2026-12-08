@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.2")
+        self.assertEqual(__version__, "0.38.3")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2704,6 +2704,19 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 self.assertIn(str(src), msg_all)
                 self.assertNotIn("Laptop", msg_all)
             tt.close()
+
+    def test_uniform_preview_tile_icon_box_for_portrait_and_landscape(self):
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QPixmap
+        from gui_qt.styles.icons import fit_pixmap_in_box
+
+        portrait = QPixmap(100, 200)
+        landscape = QPixmap(200, 100)
+        icon_p = fit_pixmap_in_box(portrait, 220, 165)
+        icon_l = fit_pixmap_in_box(landscape, 220, 165)
+
+        self.assertEqual(icon_p.pixmap(220, 165).size(), QSize(220, 165))
+        self.assertEqual(icon_l.pixmap(220, 165).size(), QSize(220, 165))
 
     def test_perf_tracker_culling_view_persistence_and_distinct_icons(self):
         from core.perf_tracker import PerfTracker

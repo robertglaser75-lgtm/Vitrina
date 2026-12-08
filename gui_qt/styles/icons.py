@@ -1286,6 +1286,31 @@ def get_tree_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     return _make_icon(_draw, size)
 
 
+def fit_pixmap_in_box(pix: QPixmap, box_w: int, box_h: int) -> QIcon:
+    """Centers a KeepAspectRatio-scaled pixmap inside a fixed box_w x box_h QIcon.
+
+    Ensures portrait and landscape thumbnails occupy identical dimensions so
+    tile labels and metadata align uniformly across grid views.
+    """
+    box_w = max(16, int(box_w))
+    box_h = max(16, int(box_h))
+    canvas = QPixmap(box_w, box_h)
+    canvas.fill(Qt.GlobalColor.transparent)
+    if not pix.isNull():
+        scaled = pix.scaled(
+            box_w,
+            box_h,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        painter = QPainter(canvas)
+        x = (box_w - scaled.width()) // 2
+        y = (box_h - scaled.height()) // 2
+        painter.drawPixmap(x, y, scaled)
+        painter.end()
+    return QIcon(canvas)
+
+
 def get_assets_dir():
     """Resolves the assets directory reliably regardless of the current working directory."""
     import sys

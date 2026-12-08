@@ -37,7 +37,7 @@ from core.exif_reader import extract_metadata
 from core.perf_tracker import perf_tracker
 from core.xmp_sync import read_xmp_workflow_info
 from gui_qt.styles.icons import (
-    get_archive_icon, get_arrow_right_icon, get_camera_icon, get_check_all_icon,
+    fit_pixmap_in_box, get_archive_icon, get_arrow_right_icon, get_camera_icon, get_check_all_icon,
     get_clear_icon, get_files_icon, get_filmstrip_icon, get_folder_icon,
     get_gear_icon, get_grid_icon, get_grid_large_icon, get_grid_small_icon,
     get_history_icon, get_invert_icon, get_list_icon, get_move_icon,
@@ -1244,7 +1244,15 @@ class TransferPaneWidget(QWidget):
 
     def _update_grid_item_size(self, thumb_size: int):
         self.list_grid.setIconSize(QSize(thumb_size, thumb_size))
-        self.list_grid.setGridSize(QSize(thumb_size + 24, thumb_size + 48))
+        tile_sz = QSize(thumb_size + 24, thumb_size + 48)
+        self.list_grid.setGridSize(tile_sz)
+        for i in range(self.list_grid.count()):
+            item = self.list_grid.item(i)
+            if item is not None:
+                item.setSizeHint(tile_sz)
+                p_str = item.data(Qt.ItemDataRole.UserRole)
+                if p_str and p_str in self._thumb_cache:
+                    item.setIcon(fit_pixmap_in_box(self._thumb_cache[p_str], thumb_size, thumb_size))
 
     def _populate_views(self):
         """Fills both QTableWidget and QListWidget with current filtered items."""
@@ -1299,8 +1307,10 @@ class TransferPaneWidget(QWidget):
             grid_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
 
             # Cached icon or default placeholder
+            icon_dim = max(80, self.list_grid.iconSize().width())
+            grid_item.setSizeHint(self.list_grid.gridSize())
             if str(it.path) in self._thumb_cache:
-                grid_item.setIcon(QIcon(self._thumb_cache[str(it.path)]))
+                grid_item.setIcon(fit_pixmap_in_box(self._thumb_cache[str(it.path)], icon_dim, icon_dim))
             else:
                 grid_item.setIcon(default_icon)
 
@@ -1312,10 +1322,11 @@ class TransferPaneWidget(QWidget):
             self._request_visible_thumbnails()
 
     def _get_placeholder_icon(self) -> QIcon:
-        pix = QPixmap(140, 140)
+        dim = max(80, self.list_grid.iconSize().width())
+        pix = QPixmap(dim, dim)
         from gui_qt.styles.theme import theme_manager
         is_light = (theme_manager.effective_theme == "light")
-        pix.fill(QColor("#e2e8f0" if is_light else "#1e293b"))
+        pix.fill(QColor("#e2e8f0" if is_light else "#222428"))
         return QIcon(pix)
 
     def _request_visible_thumbnails(self):
@@ -1342,11 +1353,13 @@ class TransferPaneWidget(QWidget):
         self._pending_thumb_paths.discard(path_str)
         pixmap = QPixmap.fromImage(qimage)
         self._thumb_cache[path_str] = pixmap
+        icon_dim = max(80, self.list_grid.iconSize().width())
+        boxed_icon = fit_pixmap_in_box(pixmap, icon_dim, icon_dim)
 
         for idx in range(self.list_grid.count()):
             item = self.list_grid.item(idx)
             if item.data(Qt.ItemDataRole.UserRole) == path_str:
-                item.setIcon(QIcon(pixmap))
+                item.setIcon(boxed_icon)
                 break
 
     def _apply_check_with_shift_range(self, row: int, state: Qt.CheckState, source: str):

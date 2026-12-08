@@ -37,7 +37,7 @@ from gui_qt.key_navigation import (
 )
 from gui_qt.models.culling_model import CullingItem, execute_reject_action, merge_folders_images, scan_culling_folder
 from gui_qt.styles.icons import (
-    get_add_to_project_icon, get_camera_icon, get_check_all_icon, get_clear_icon,
+    fit_pixmap_in_box, get_add_to_project_icon, get_camera_icon, get_check_all_icon, get_clear_icon,
     get_collapse_panel_icon, get_darktable_icon, get_expand_panel_icon,
     get_filmstrip_icon, get_filter_icon, get_folder_icon, get_grid_icon,
     get_refresh_icon, get_tag_icon, get_topaz_icon, get_trash_icon,
@@ -1348,8 +1348,9 @@ class CullingTabView(QWidget):
             l_item.setData(Qt.ItemDataRole.UserRole, idx)
             p_str = str(it.current_display_path)
             if p_str in self.filmstrip._thumb_cache:
-                l_item.setIcon(QIcon(self.filmstrip._thumb_cache[p_str]))
+                l_item.setIcon(fit_pixmap_in_box(self.filmstrip._thumb_cache[p_str], 160, 120))
             else:
+                l_item.setIcon(fit_pixmap_in_box(QPixmap(), 160, 120))
                 self._grid_thumb_map.setdefault(p_str, []).append(idx)
                 if p_str not in self.filmstrip._pending_thumb_tasks:
                     task = ThumbnailTask(
@@ -1367,12 +1368,7 @@ class CullingTabView(QWidget):
     def _on_grid_thumbnail_ready(self, path_str: str, qimage: QImage):
         if not qimage or qimage.isNull() or not hasattr(self, "grid_list"):
             return
-        pix = QPixmap.fromImage(qimage).scaled(
-            160, 120,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        icon = QIcon(pix)
+        icon = fit_pixmap_in_box(QPixmap.fromImage(qimage), 160, 120)
         for idx in self._grid_thumb_map.pop(path_str, []):
             l_item = self.grid_list.item(idx)
             if l_item is not None:

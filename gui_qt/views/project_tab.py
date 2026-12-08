@@ -21,8 +21,8 @@ from core.config import AppConfig
 from core.project import ProjectManager
 from core.thumbnail import load_preview_image
 from gui_qt.styles.icons import (
-    get_copy_to_folder_icon, get_folder_open_icon, get_fullscreen_icon,
-    get_grid_icon, get_project_icon, get_save_icon, get_trash_icon
+    fit_pixmap_in_box, get_copy_to_folder_icon, get_folder_open_icon,
+    get_fullscreen_icon, get_grid_icon, get_project_icon, get_save_icon, get_trash_icon
 )
 from gui_qt.views.culling_tab import CullingCanvasWidget
 from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
@@ -251,12 +251,7 @@ class ProjectTabView(QWidget):
 
     @staticmethod
     def _scaled_icon(raw_pix: QPixmap, icon_w: int, icon_h: int) -> QIcon:
-        scaled = raw_pix.scaled(
-            icon_w, icon_h,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        return QIcon(scaled)
+        return fit_pixmap_in_box(raw_pix, icon_w, icon_h)
 
     def _on_preview_size_changed(self):
         px = self._current_preview_px()
@@ -361,6 +356,7 @@ class ProjectTabView(QWidget):
                 if p_str in self._raw_thumb_cache:
                     item.setIcon(self._scaled_icon(self._raw_thumb_cache[p_str], icon_w, icon_h))
                 else:
+                    item.setIcon(fit_pixmap_in_box(QPixmap(), icon_w, icon_h))
                     self._thumb_map.setdefault(p_str, []).append(idx)
                     task = ThumbnailTask(
                         path=p,
