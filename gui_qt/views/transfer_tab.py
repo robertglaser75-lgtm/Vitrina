@@ -1412,6 +1412,10 @@ class TransferPaneWidget(QWidget):
             status_parts = []
             if it.rating > 0:
                 status_parts.append(f"{'★' * it.rating}")
+            if it.color_label:
+                c_emoji = AppConfig.get_color_label_emoji(it.color_label)
+                c_disp = self.config.get_color_label_display(it.color_label)
+                status_parts.append(f"{c_emoji} {c_disp}".strip())
             if it.has_xmp:
                 status_parts.append("[XMP/Bearb.]")
             status_text = " ".join(status_parts) if status_parts else "SOOC"
@@ -1427,9 +1431,12 @@ class TransferPaneWidget(QWidget):
         for it in self.filtered_items:
             is_checked = str(it.path) in self._checked_paths
             stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
+            c_emoji = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
+            c_part = f" {c_emoji}" if c_emoji else ""
             grid_item = QListWidgetItem()
-            grid_item.setText(f"{it.name}\n{stars_str} • {format_size(it.size)}")
-            grid_item.setToolTip(f"{it.name}\nBewertung: {stars_str} ({it.rating}/5)\nGröße: {format_size(it.size)}")
+            grid_item.setText(f"{it.name}\n{stars_str}{c_part} • {format_size(it.size)}")
+            c_tip = f"\nFarbe: {c_emoji} {self.config.get_color_label_display(it.color_label)}" if it.color_label else ""
+            grid_item.setToolTip(f"{it.name}\nBewertung: {stars_str} ({it.rating}/5){c_tip}\nGröße: {format_size(it.size)}")
             grid_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             grid_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
             grid_item.setData(Qt.ItemDataRole.UserRole, str(it.path))

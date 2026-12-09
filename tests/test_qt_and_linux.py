@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.40.0")
+        self.assertEqual(__version__, "0.40.1")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2837,6 +2837,7 @@ class TestWorkflowStatusTracking(unittest.TestCase):
 
     def test_color_categories_shortcuts_config_and_filters(self):
         from PySide6.QtGui import QKeyEvent
+        from PySide6.QtWidgets import QLabel
         from core.xmp_sync import read_xmp_workflow_info
         from gui_qt.dialogs.settings_dialog import SettingsDialog
         from gui_qt.models.culling_model import CullingItem
@@ -2885,6 +2886,13 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertIn("Familie", fw.cmb_color.itemText(idx_green))
             fw.cmb_color.setCurrentIndex(idx_green)
             self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img1.jpg"])
+            # Filmstrip card must still display the green color label after filtering
+            lbl_info = ct.filmstrip._item_cards[0].findChild(QLabel, "lbl_card_info")
+            self.assertIsNotNone(lbl_info)
+            self.assertIn("🟢", lbl_info.text())
+            # Yellow and Purple remain available in filter without interfering with Red/Green/Blue
+            self.assertGreaterEqual(fw.cmb_color.findData("Yellow"), 0)
+            self.assertGreaterEqual(fw.cmb_color.findData("Purple"), 0)
             ct.close()
 
             # Verify TransferPaneWidget filter displays meaning & filters by color_label

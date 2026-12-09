@@ -324,25 +324,32 @@ class FilmstripBar(QScrollArea):
         self.selection_changed.emit(sorted(self.selected_indices))
         self.item_clicked.emit(self.current_idx)
 
+    @staticmethod
+    def _format_card_info(item: CullingItem) -> Tuple[str, str]:
+        """Returns (text, stylesheet) for a filmstrip card's info label."""
+        stars = "★" * item.rating if item.rating > 0 else ""
+        rej_tag = " [X]" if item.is_rejected else ""
+        c_sym = AppConfig.get_color_label_emoji(item.color_label) if item.color_label else ""
+        c_disp = f" {c_sym}" if c_sym else ""
+        _, _, wf_sym = item.workflow_status_info
+        wf_display = f" {wf_sym}" if wf_sym != "⚪" else ""
+        text = f"{stars}{rej_tag}{c_disp}{wf_display}".strip()
+        if item.is_rejected:
+            style = "color: #ef4444; font-size: 10px; font-weight: bold;"
+        elif item.rating > 0:
+            style = "color: #fbbf24; font-size: 11px; font-weight: bold;"
+        else:
+            style = "color: #64748b; font-size: 10px;"
+        return text, style
+
     def update_card(self, idx: int, item: CullingItem):
         if 0 <= idx < len(self._item_cards):
             card = self._item_cards[idx]
-            # Update rating text, reject status & workflow icon
             lbl_info: QLabel = card.findChild(QLabel, "lbl_card_info")
             if lbl_info:
-                stars = "★" * item.rating if item.rating > 0 else ""
-                rej_tag = " [X]" if item.is_rejected else ""
-                c_sym = AppConfig.get_color_label_emoji(item.color_label) if item.color_label else ""
-                c_disp = f" {c_sym}" if c_sym else ""
-                _, _, wf_sym = item.workflow_status_info
-                wf_display = f" {wf_sym}" if wf_sym != "⚪" else ""
-                lbl_info.setText(f"{stars}{rej_tag}{c_disp}{wf_display}".strip())
-                if item.is_rejected:
-                    lbl_info.setStyleSheet("color: #ef4444; font-size: 10px; font-weight: bold;")
-                elif item.rating > 0:
-                    lbl_info.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: bold;")
-                else:
-                    lbl_info.setStyleSheet("color: #64748b; font-size: 10px;")
+                text, style = self._format_card_info(item)
+                lbl_info.setText(text)
+                lbl_info.setStyleSheet(style)
 
     def _create_card(self, it: CullingItem, idx: int) -> QFrame:
         card = QFrame()
@@ -381,19 +388,11 @@ class FilmstripBar(QScrollArea):
         lbl_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(lbl_name)
 
-        stars = "★" * it.rating if it.rating > 0 else ""
-        rej_tag = " [X]" if it.is_rejected else ""
-        _, _, wf_sym = it.workflow_status_info
-        wf_display = f" {wf_sym}" if wf_sym != "⚪" else ""
-        lbl_info = QLabel(f"{stars}{rej_tag}{wf_display}")
+        info_text, info_style = self._format_card_info(it)
+        lbl_info = QLabel(info_text)
         lbl_info.setObjectName("lbl_card_info")
         lbl_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if it.is_rejected:
-            lbl_info.setStyleSheet("color: #ef4444; font-size: 10px; font-weight: bold;")
-        elif it.rating > 0:
-            lbl_info.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: bold;")
-        else:
-            lbl_info.setStyleSheet("color: #64748b; font-size: 10px;")
+        lbl_info.setStyleSheet(info_style)
         layout.addWidget(lbl_info)
 
         card.mousePressEvent = lambda e, i=idx: self._on_card_pressed(e, i)

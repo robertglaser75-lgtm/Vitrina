@@ -165,14 +165,17 @@ def write_xmp_metadata(
             elif "<rdf:Description" in content:
                 content = re.sub(r'<rdf:Description', f'<rdf:Description xmp:Rating="{rating_val}"', content, count=1)
 
-            # Update or inject xmp:Label
+            # Update or inject xmp:Label (supporting both attribute and element forms)
             if label:
+                if re.search(r'<xmp:Label>[^<]*</xmp:Label>', content):
+                    content = re.sub(r'<xmp:Label>[^<]*</xmp:Label>', f'<xmp:Label>{label}</xmp:Label>', content)
                 if re.search(r'xmp:Label\s*=\s*["\'][^"\']*["\']', content):
                     content = re.sub(r'xmp:Label\s*=\s*["\'][^"\']*["\']', f'xmp:Label="{label}"', content)
-                elif "<rdf:Description" in content:
+                elif "<xmp:Label>" not in content and "<rdf:Description" in content:
                     content = re.sub(r'<rdf:Description', f'<rdf:Description xmp:Label="{label}"', content, count=1)
             else:
                 content = re.sub(r'\s*xmp:Label\s*=\s*["\'][^"\']*["\']', '', content)
+                content = re.sub(r'\s*<xmp:Label>[^<]*</xmp:Label>', '', content)
 
             # Update or inject vitrina:WorkflowStatus and fotodown:WorkflowStatus
             if workflow_status:
