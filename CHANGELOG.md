@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.40.0] - 2026-12-09
+
+### Hinzugefügt
+- **Farbkategorien mit frei konfigurierbaren Bedeutungen (`culling_tab.py`, `settings_dialog.py`, `culling_filter.py`, `transfer_tab.py`, `core/config.py`):**
+  - Im Sichten-Tab können unter *BEWERTUNG & CULLING* sowie per Tastaturkürzel **`6` (Rot)**, **`7` (Grün)** und **`9` (Blau)** Farbkategorien zugeordnet (und durch erneutes Drücken wieder entfernt) werden; die Speicherung erfolgt direkt in `.xmp`-Sidecars (`xmp:Label`).
+  - In den Programmeinstellungen (*Einzelansicht & Farbschema → Farbkategorien*) lassen sich den Farben eigene Bedeutungen (z. B. Grün = `Familie`) zuordnen, die auf den Buttons, in der Einzelansicht und in den Filtern angezeigt werden.
+  - Sowohl der Culling-Filter als auch der Status-/Bewertungsfilter im Tab *Sichern & Archivieren* filtern nach diesen Farbkategorien inklusive ihrer konfigurierten Bedeutungen.
+
 ## [0.39.2] - 2026-12-09
 
 ### Behoben

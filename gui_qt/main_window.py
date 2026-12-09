@@ -913,6 +913,8 @@ class MainWindow(QMainWindow):
         self.general_settings.load_config(self.config)
         self.single_view.apply_config(self.config)
         self.culling_tab_view.apply_config()
+        if hasattr(self, "transfer_tab_view") and self.transfer_tab_view:
+            self.transfer_tab_view.apply_config()
         self._apply_sidebar_min_width_policies()
         try:
             self.config.save()
@@ -922,6 +924,8 @@ class MainWindow(QMainWindow):
     def _on_single_view_config_changed(self):
         self.single_view.apply_config(self.config)
         self.culling_tab_view.apply_config()
+        if hasattr(self, "transfer_tab_view") and self.transfer_tab_view:
+            self.transfer_tab_view.apply_config()
         self._apply_sidebar_min_width_policies()
 
     def toggle_fullscreen(self):

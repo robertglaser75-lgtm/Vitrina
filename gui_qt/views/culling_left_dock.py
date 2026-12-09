@@ -110,7 +110,7 @@ class CullingLeftNavigationDock(QWidget):
         self.tab_widget.setTabIcon(0, get_folder_icon(get_icon_color("accent"), 14))
 
         # Tab 1: Filter Panel
-        self.filter_view = CullingFilterWidget(self)
+        self.filter_view = CullingFilterWidget(self, config=self.config)
         self.filter_view.setMinimumWidth(0)
         self.filter_view.filter_changed.connect(self._on_filter_changed)
         self.filter_view.collapse_panel_requested.connect(self.collapse_panel)

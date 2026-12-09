@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig
+from core.config import AppConfig, COLOR_CATEGORIES
 from core.drive_detector import format_size
 from core.exif_reader import extract_metadata
 from core.perf_tracker import perf_tracker
@@ -172,6 +172,7 @@ class TransferItem:
     has_xmp: bool
     rating: int = 0
     workflow_status: str = ""
+    color_label: str = ""
 
     @classmethod
     def from_path(
@@ -202,6 +203,7 @@ class TransferItem:
         has_xmp = False
         rating = 0
         wf_status = ""
+        color_label = ""
         if known_names is not None:
             for cand_name in (f"{file_path.name}.xmp", f"{file_path.stem}.xmp"):
                 key = cand_name.lower() if os.name == "nt" else cand_name
@@ -223,6 +225,7 @@ class TransferItem:
                 info = read_xmp_workflow_info(file_path)
                 rating = info.rating
                 wf_status = info.workflow_status
+                color_label = info.label
             except Exception:
                 pass
 
@@ -237,7 +240,8 @@ class TransferItem:
             is_video=is_video,
             has_xmp=has_xmp,
             rating=rating,
-            workflow_status=wf_status
+            workflow_status=wf_status,
+            color_label=color_label,
         )
 
 
@@ -255,12 +259,12 @@ class _TransferXmpTask(QRunnable):
         self.signals = signals
 
     def run(self):
-        updates: Dict[str, Tuple[int, str]] = {}
+        updates: Dict[str, Tuple[int, str, str]] = {}
 
-        def _read_one(p: Path) -> Tuple[str, Optional[Tuple[int, str]]]:
+        def _read_one(p: Path) -> Tuple[str, Optional[Tuple[int, str, str]]]:
             try:
                 info = read_xmp_workflow_info(p)
-                return str(p), (info.rating, info.workflow_status)
+                return str(p), (info.rating, info.workflow_status, info.label)
             except Exception:
                 return str(p), None
 
@@ -492,6 +496,8 @@ class TransferPaneWidget(QWidget):
         for stars in range(1, 6):
             label = f"Bewertet ({stars}★)" if stars == 5 else f"Bewertet ({stars}★+)"
             self.combo_status.addItem(get_star_icon(True, color="#fbbf24", size=12), label, f"rating:{stars}")
+        for c_key, _, _, c_hex, c_emoji in COLOR_CATEGORIES:
+            self.combo_status.addItem(get_tag_icon(c_hex, 12), f"{c_emoji} {self.config.get_color_label_display(c_key)}", f"color:{c_key}")
         self.combo_status.currentTextChanged.connect(lambda t: self.combo_status.setToolTip(f"Bearbeitungsstatus: {t}"))
         self.combo_status.currentIndexChanged.connect(self.apply_filter)
         f_row1.addWidget(self.combo_status)
@@ -1201,21 +1207,31 @@ class TransferPaneWidget(QWidget):
         if xmp_paths:
             QThreadPool.globalInstance().start(_TransferXmpTask(cur_gen, xmp_paths, self._xmp_signals))
 
-    def _on_xmp_loaded(self, generation: int, updates: Dict[str, Tuple[int, str]]):
-        """Applies asynchronously loaded XMP ratings and workflow statuses."""
+    def _on_xmp_loaded(self, generation: int, updates: Dict[str, Tuple[int, str, str]]):
+        """Applies asynchronously loaded XMP ratings, color labels, and workflow statuses."""
         if generation != self._refresh_gen or not updates:
             return
         changed = False
         for it in self.all_items:
             res = updates.get(str(it.path))
             if res is not None:
-                rating, wf_status = res
-                if it.rating != rating or it.workflow_status != wf_status:
+                rating, wf_status, color_label = res
+                if it.rating != rating or it.workflow_status != wf_status or it.color_label != color_label:
                     it.rating = rating
                     it.workflow_status = wf_status
+                    it.color_label = color_label
                     changed = True
         if changed:
             self.apply_filter()
+
+    def refresh_color_labels(self):
+        """Updates color category filter labels in combo_status from config meanings."""
+        if not hasattr(self, "combo_status"):
+            return
+        for c_key, _, _, _, c_emoji in COLOR_CATEGORIES:
+            idx = self.combo_status.findData(f"color:{c_key}")
+            if idx >= 0:
+                self.combo_status.setItemText(idx, f"{c_emoji} {self.config.get_color_label_display(c_key)}")
 
     def _sort_items(self, items: List[TransferItem]) -> List[TransferItem]:
         """Sorts filtered items according to selected sort field and direction."""
@@ -1267,6 +1283,10 @@ class TransferPaneWidget(QWidget):
             elif status_key.startswith("rating:"):
                 min_stars = int(status_key.split(":", 1)[1])
                 if it.rating < min_stars:
+                    continue
+            elif status_key.startswith("color:"):
+                target_color = status_key.split(":", 1)[1]
+                if it.color_label != target_color:
                     continue
 
             filtered.append(it)
@@ -2197,6 +2217,11 @@ class TransferTabView(QWidget):
         self.btn_swap.setEnabled(not is_running)
         if not is_running:
             self._update_action_states()
+
+    def apply_config(self):
+        """Refreshes config-dependent labels across both transfer panes."""
+        self.pane_source.refresh_color_labels()
+        self.pane_dest.refresh_color_labels()
 
     def _update_reconcile_action_label(self):
         method = getattr(self.config, "transfer_reconcile_method", "filename").lower()

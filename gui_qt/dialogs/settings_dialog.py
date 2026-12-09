@@ -5,12 +5,12 @@ from typing import Optional
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame,
     QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig
+from core.config import AppConfig, COLOR_CATEGORIES
 from gui_qt.key_navigation import (
     DEFAULT_NAVIGATION_SCHEME, NAVIGATION_SCHEMES, get_nav_hint
 )
@@ -242,6 +242,25 @@ class SettingsDialog(QDialog):
         nav_vbox.addWidget(self.chk_nav_mouse_wheel)
 
         layout.addWidget(box_nav)
+
+        # Farbkategorien (Bedeutungen für Rot [6], Grün [7], Blau [9])
+        box_colors = QGroupBox("Farbkategorien (Sichten & Filter)")
+        colors_form = QFormLayout(box_colors)
+        colors_form.setSpacing(6)
+        self.color_meaning_edits: dict[str, QLineEdit] = {}
+        placeholders = {
+            "Red": "z. B. Favorit, Druck, Fehler...",
+            "Green": "z. B. Familie, Ausflug, Behalten...",
+            "Blue": "z. B. Kunden, Social Media, Archiv...",
+        }
+        for key, name, shortcut, _, emoji in COLOR_CATEGORIES:
+            edit = QLineEdit()
+            edit.setPlaceholderText(placeholders.get(key, ""))
+            edit.setToolTip(f"Optionale Bedeutung für Farbkategorie {name} (Taste {shortcut} im Sichten)")
+            colors_form.addRow(f"{emoji} {name} (Taste {shortcut}):", edit)
+            self.color_meaning_edits[key] = edit
+        layout.addWidget(box_colors)
+
         layout.addStretch()
         return w
 
@@ -311,6 +330,8 @@ class SettingsDialog(QDialog):
         self.chk_nav_mouse_wheel.setChecked(False)
         idx_vz = self.combo_viewer_zoom.findData("fit")
         self.combo_viewer_zoom.setCurrentIndex(max(0, idx_vz))
+        for edit in self.color_meaning_edits.values():
+            edit.clear()
         self._update_live_preview()
         self._update_nav_hint()
 
@@ -568,6 +589,9 @@ class SettingsDialog(QDialog):
         idx_nav = self.combo_nav_scheme.findData(scheme)
         self.combo_nav_scheme.setCurrentIndex(max(0, idx_nav))
         self.chk_nav_mouse_wheel.setChecked(getattr(c, "navigation_enable_mouse_wheel", False))
+        meanings = getattr(c, "color_label_meanings", {}) or {}
+        for key, edit in self.color_meaning_edits.items():
+            edit.setText(str(meanings.get(key, "") or ""))
         self._update_live_preview()
         self._update_nav_hint()
 
@@ -620,6 +644,10 @@ class SettingsDialog(QDialog):
         c.single_view_show_filesize = self.chk_sv_filesize.isChecked()
         c.navigation_scheme = self.combo_nav_scheme.currentData() or DEFAULT_NAVIGATION_SCHEME
         c.navigation_enable_mouse_wheel = self.chk_nav_mouse_wheel.isChecked()
+        c.color_label_meanings = {
+            key: edit.text().strip()
+            for key, edit in self.color_meaning_edits.items()
+        }
 
         # 2. Import & Org
         c.type_folder_organization = self.combo_org.currentData() or "same"

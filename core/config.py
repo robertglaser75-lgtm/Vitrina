@@ -21,6 +21,19 @@ DEFAULT_VIDEO_EXTENSIONS = [
     ".mp4", ".mov", ".mts", ".m2ts", ".avi", ".mkv"
 ]
 
+# Supported color label categories: (xmp_key, german_name, shortcut_key, hex_color, emoji)
+COLOR_CATEGORIES = [
+    ("Red", "Rot", "6", "#ef4444", "🔴"),
+    ("Green", "Grün", "7", "#22c55e", "🟢"),
+    ("Blue", "Blau", "9", "#3b82f6", "🔵"),
+]
+
+DEFAULT_COLOR_LABEL_MEANINGS: Dict[str, str] = {
+    "Red": "",
+    "Green": "",
+    "Blue": "",
+}
+
 DEFAULT_PROFILES: Dict[str, dict] = {
     "Standard": {
         "type_folder_organization": "same",
@@ -156,6 +169,7 @@ class AppConfig:
     culling_zoom_mode: str = "fit"  # "fit", "100"
     culling_external_scope: str = "current"  # "current" or "all"
     culling_splitter_sizes: List[int] = field(default_factory=lambda: [300, 360, 900])
+    color_label_meanings: Dict[str, str] = field(default_factory=lambda: dict(DEFAULT_COLOR_LABEL_MEANINGS))
     # Tab 3: Sichern & Archivieren (Transfer-Workflow)
     transfer_source_show_files: bool = True
     transfer_target_show_files: bool = True
@@ -381,6 +395,12 @@ class AppConfig:
                 if isinstance(cfg.custom_extensions, list) and ".jp2" not in {e.lower() for e in cfg.custom_extensions}:
                     cfg.custom_extensions.append(".jp2")
 
+                if not isinstance(cfg.color_label_meanings, dict):
+                    cfg.color_label_meanings = dict(DEFAULT_COLOR_LABEL_MEANINGS)
+                else:
+                    for ck in DEFAULT_COLOR_LABEL_MEANINGS:
+                        cfg.color_label_meanings.setdefault(ck, "")
+
                 # Version tracking: keep a pre-upgrade backup and update version in config file
                 try:
                     from core.version import __version__
@@ -411,6 +431,28 @@ class AppConfig:
         except Exception:
             pass
         return cfg
+
+    def get_color_label_display(self, color_key: str, include_shortcut: bool = False) -> str:
+        """Returns localized color label text with optional user-configured meaning."""
+        base_map = {k: (name, sc) for k, name, sc, _, _ in COLOR_CATEGORIES}
+        fallback_names = {"Yellow": "Gelb", "Purple": "Lila"}
+        if color_key in base_map:
+            base, shortcut = base_map[color_key]
+        else:
+            base = fallback_names.get(color_key, color_key)
+            shortcut = ""
+        meaning = ""
+        if isinstance(self.color_label_meanings, dict):
+            meaning = str(self.color_label_meanings.get(color_key, "") or "").strip()
+        label = f"{base} [{shortcut}]" if (include_shortcut and shortcut) else base
+        return f"{label} – {meaning}" if meaning else label
+
+    @staticmethod
+    def get_color_label_emoji(color_key: str) -> str:
+        """Returns the visual color indicator emoji for a given XMP color label."""
+        emoji_map = {k: em for k, _, _, _, em in COLOR_CATEGORIES}
+        emoji_map.update({"Yellow": "🟡", "Purple": "🟣"})
+        return emoji_map.get(color_key, "")
 
     def save(self, path: Optional[Path] = None) -> None:
         """Saves current configuration atomically to a persistent JSON file."""

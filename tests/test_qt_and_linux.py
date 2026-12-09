@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.39.2")
+        self.assertEqual(__version__, "0.40.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2834,6 +2834,71 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertNotIn(str(sibling_closed), expanded)
             self.assertEqual(tree._get_selected_folder(), child_open)
             tree.close()
+
+    def test_color_categories_shortcuts_config_and_filters(self):
+        from PySide6.QtGui import QKeyEvent
+        from core.xmp_sync import read_xmp_workflow_info
+        from gui_qt.dialogs.settings_dialog import SettingsDialog
+        from gui_qt.models.culling_model import CullingItem
+        from gui_qt.views.culling_tab import CullingTabView
+        from gui_qt.views.transfer_tab import TransferItem, TransferPaneWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p1 = Path(tmpdir) / "img1.jpg"
+            p2 = Path(tmpdir) / "img2.jpg"
+            p1.write_bytes(b"img1")
+            p2.write_bytes(b"img2")
+
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            dlg = SettingsDialog(cfg)
+            dlg.color_meaning_edits["Red"].setText("Favorit")
+            dlg.color_meaning_edits["Green"].setText("Familie")
+            dlg.color_meaning_edits["Blue"].setText("Druck")
+            dlg.save_to_config()
+            self.assertEqual(cfg.color_label_meanings, {"Red": "Favorit", "Green": "Familie", "Blue": "Druck"})
+            self.assertEqual(cfg.get_color_label_display("Green"), "Grün – Familie")
+            dlg.close()
+
+            ct = CullingTabView(cfg)
+            ct.items = [CullingItem(primary_path=p1), CullingItem(primary_path=p2)]
+            ct.filtered_items = list(ct.items)
+            ct.current_idx = 0
+            ct.selected_indices = {0}
+            ct.refresh_color_labels()
+
+            # Key_6 -> Red, Key_7 -> Green, Key_9 -> Blue, repeat Key_9 -> cleared
+            ct.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_6, Qt.KeyboardModifier.NoModifier))
+            self.assertEqual(ct.items[0].color_label, "Red")
+            ct.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_7, Qt.KeyboardModifier.NoModifier))
+            self.assertEqual(ct.items[0].color_label, "Green")
+            self.assertEqual(read_xmp_workflow_info(p1).label, "Green")
+            ct.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_9, Qt.KeyboardModifier.NoModifier))
+            self.assertEqual(ct.items[0].color_label, "Blue")
+            ct.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_9, Qt.KeyboardModifier.NoModifier))
+            self.assertEqual(ct.items[0].color_label, "")
+
+            # Re-assign Green and verify CullingFilterWidget displays meaning & filters correctly
+            ct.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_7, Qt.KeyboardModifier.NoModifier))
+            fw = ct.left_dock.filter_view
+            idx_green = fw.cmb_color.findData("Green")
+            self.assertGreaterEqual(idx_green, 0)
+            self.assertIn("Familie", fw.cmb_color.itemText(idx_green))
+            fw.cmb_color.setCurrentIndex(idx_green)
+            self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img1.jpg"])
+            ct.close()
+
+            # Verify TransferPaneWidget filter displays meaning & filters by color_label
+            pane = TransferPaneWidget(title="Quelle", is_source=True, config=cfg)
+            pane.all_items = [
+                TransferItem(p1, p1.name, ".jpg", 4, 0.0, False, True, False, True, color_label="Green"),
+                TransferItem(p2, p2.name, ".jpg", 4, 0.0, False, True, False, False, color_label="Red"),
+            ]
+            idx_t_green = pane.combo_status.findData("color:Green")
+            self.assertGreaterEqual(idx_t_green, 0)
+            self.assertIn("Familie", pane.combo_status.itemText(idx_t_green))
+            pane.combo_status.setCurrentIndex(idx_t_green)
+            self.assertEqual([it.name for it in pane.filtered_items], ["img1.jpg"])
+            pane.close()
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

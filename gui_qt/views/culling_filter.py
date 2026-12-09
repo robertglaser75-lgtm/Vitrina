@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 )
 
+from core.config import AppConfig, COLOR_CATEGORIES
 from gui_qt.models.culling_model import CullingItem
 from gui_qt.styles.icons import get_collapse_panel_icon, get_filter_icon, get_refresh_icon, get_search_icon
 
@@ -224,10 +225,12 @@ class CullingFilterWidget(QWidget):
     filter_changed = Signal(object)  # CullingFilterCriteria
     collapse_panel_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, config: Optional[AppConfig] = None):
         super().__init__(parent)
+        self._config = config
         self._block_signals: bool = False
         self._init_ui()
+        self.refresh_color_labels(self._config)
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
@@ -509,6 +512,17 @@ class CullingFilterWidget(QWidget):
 
         scroll.setWidget(content)
         layout.addWidget(scroll)
+
+    def refresh_color_labels(self, config: Optional[AppConfig] = None):
+        """Updates Red/Green/Blue filter item labels with configured meanings."""
+        if config is not None:
+            self._config = config
+        cfg = self._config
+        for key, name, _, _, emoji in COLOR_CATEGORIES:
+            idx = self.cmb_color.findData(key)
+            if idx >= 0:
+                display = cfg.get_color_label_display(key) if cfg else name
+                self.cmb_color.setItemText(idx, f"{emoji} {display}")
 
     def _emit_change(self):
         if self._block_signals:

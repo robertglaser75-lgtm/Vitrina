@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig
+from core.config import AppConfig, COLOR_CATEGORIES
 from core.drive_detector import format_size
 from core.external_tools import launch_darktable, launch_topaz_photo
 from core.project import ProjectManager
@@ -332,9 +332,11 @@ class FilmstripBar(QScrollArea):
             if lbl_info:
                 stars = "★" * item.rating if item.rating > 0 else ""
                 rej_tag = " [X]" if item.is_rejected else ""
+                c_sym = AppConfig.get_color_label_emoji(item.color_label) if item.color_label else ""
+                c_disp = f" {c_sym}" if c_sym else ""
                 _, _, wf_sym = item.workflow_status_info
                 wf_display = f" {wf_sym}" if wf_sym != "⚪" else ""
-                lbl_info.setText(f"{stars}{rej_tag}{wf_display}")
+                lbl_info.setText(f"{stars}{rej_tag}{c_disp}{wf_display}".strip())
                 if item.is_rejected:
                     lbl_info.setStyleSheet("color: #ef4444; font-size: 10px; font-weight: bold;")
                 elif item.rating > 0:
@@ -661,6 +663,27 @@ class CullingTabView(QWidget):
         self.btn_reject.clicked.connect(self._toggle_reject)
         pick_rej_layout.addWidget(self.btn_reject)
         layout_rating.addLayout(pick_rej_layout)
+
+        # Color Categories row (6 = Rot, 7 = Grün, 9 = Blau)
+        color_layout = QHBoxLayout()
+        color_layout.setSpacing(4)
+        self.color_buttons: Dict[str, QPushButton] = {}
+        for c_key, c_name, c_shortcut, _, c_emoji in COLOR_CATEGORIES:
+            btn = QPushButton(f"{c_emoji} {c_name} [{c_shortcut}]")
+            btn.setObjectName("cullingColorBtn")
+            btn.setFixedHeight(26)
+            btn.clicked.connect(lambda _, k=c_key: self.toggle_color_label(k))
+            color_layout.addWidget(btn, stretch=1)
+            self.color_buttons[c_key] = btn
+
+        self.btn_color_clear = QPushButton("✕")
+        self.btn_color_clear.setObjectName("cullingZeroBtn")
+        self.btn_color_clear.setFixedSize(26, 26)
+        self.btn_color_clear.setToolTip("Farbkategorie entfernen")
+        self.btn_color_clear.clicked.connect(lambda: self.set_color_label(""))
+        color_layout.addWidget(self.btn_color_clear)
+        layout_rating.addLayout(color_layout)
+        self.refresh_color_labels()
 
         sidebar_layout.addWidget(card_rating)
 
@@ -1331,9 +1354,11 @@ class CullingTabView(QWidget):
     def _format_grid_item_text(it: CullingItem) -> str:
         stars = "★" * it.rating if it.rating > 0 else ""
         rej = " [X]" if it.is_rejected else ""
+        c_sym = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
+        c_disp = f" {c_sym}" if c_sym else ""
         _, _, wf_sym = it.workflow_status_info
         wf = f" {wf_sym}" if wf_sym != "⚪" else ""
-        meta = f"{stars}{rej}{wf}".strip()
+        meta = f"{stars}{rej}{c_disp}{wf}".strip()
         return f"{it.primary_path.name}\n{meta}" if meta else it.primary_path.name
 
     def _populate_grid_list(self):
@@ -1433,6 +1458,7 @@ class CullingTabView(QWidget):
         self.btn_next.setToolTip(f"Nächstes Foto ({hint})")
         if hasattr(self, "_nav_shortcuts"):
             self._nav_shortcuts.sync()
+        self.refresh_color_labels()
         self._render_current_item()
 
     def _render_current_item(self):
@@ -1481,9 +1507,14 @@ class CullingTabView(QWidget):
 
         r_str = "★" * it.rating if it.rating > 0 else "0★"
         rej_str = " [X]" if it.is_rejected else ""
+        color_str = ""
+        if it.color_label:
+            c_emoji = AppConfig.get_color_label_emoji(it.color_label)
+            c_disp = self.config.get_color_label_display(it.color_label) if self.config else it.color_label
+            color_str = f" {c_emoji} {c_disp}"
         _, _, wf_sym = it.workflow_status_info
         wf_display = f" {wf_sym}" if wf_sym != "⚪" else ""
-        self.lbl_canvas_rating.setText(f"{r_str}{rej_str}{wf_display}".strip())
+        self.lbl_canvas_rating.setText(f"{r_str}{rej_str}{color_str}{wf_display}".strip())
         self.lbl_canvas_rating.setVisible(show_ratings)
 
         cam_lens = []
@@ -1522,6 +1553,14 @@ class CullingTabView(QWidget):
                 btn.setStyleSheet("background-color: #d97706; color: white; border: 1px solid #f59e0b; border-radius: 4px; font-weight: bold;")
             else:
                 btn.setStyleSheet(f"background-color: {inactive_bg}; color: {inactive_color}; border: 1px solid {inactive_border}; border-radius: 4px; font-weight: bold;")
+
+        color_hex_map = {k: hx for k, _, _, hx, _ in COLOR_CATEGORIES}
+        for c_key, btn in self.color_buttons.items():
+            if it.color_label == c_key:
+                hx = color_hex_map.get(c_key, "#38bdf8")
+                btn.setStyleSheet(f"background-color: {hx}; color: white; border: 1px solid {hx}; border-radius: 4px; font-weight: bold; font-size: 11px;")
+            else:
+                btn.setStyleSheet(f"background-color: {inactive_bg}; color: {inactive_text}; border: 1px solid {inactive_border}; border-radius: 4px; font-size: 11px;")
 
         # Workflow Status Badge & Buttons
         status_label, status_color, status_symbol = it.workflow_status_info
@@ -1657,6 +1696,37 @@ class CullingTabView(QWidget):
             if stars > 0:
                 it.is_rejected = False
         self._apply_to_selected(_mutate)
+
+    def set_color_label(self, color_key: str):
+        """Sets the XMP color category (e.g. 'Red', 'Green', 'Blue', or '') on selected items."""
+        def _mutate(it: CullingItem):
+            it.color_label = color_key
+        self._apply_to_selected(_mutate)
+
+    def toggle_color_label(self, color_key: str):
+        """Toggles a color category on selected items (clears it if all selected already match)."""
+        selected = self._selected_items()
+        if not selected:
+            return
+        all_match = all(it.color_label == color_key for it in selected)
+        self.set_color_label("" if all_match else color_key)
+
+    def refresh_color_labels(self):
+        """Updates color category button labels/tooltips and filter options from config meanings."""
+        for c_key, c_name, c_shortcut, _, c_emoji in COLOR_CATEGORIES:
+            btn = self.color_buttons.get(c_key) if hasattr(self, "color_buttons") else None
+            if btn is not None:
+                meaning = ""
+                if self.config and isinstance(self.config.color_label_meanings, dict):
+                    meaning = str(self.config.color_label_meanings.get(c_key, "") or "").strip()
+                short_txt = meaning if meaning else c_name
+                if len(short_txt) > 12:
+                    short_txt = short_txt[:11] + "…"
+                btn.setText(f"{c_emoji} {short_txt} [{c_shortcut}]")
+                full_disp = self.config.get_color_label_display(c_key) if self.config else c_name
+                btn.setToolTip(f"Farbkategorie: {full_disp} (Taste {c_shortcut}, erneutes Drücken hebt auf)")
+        if hasattr(self, "left_dock") and getattr(self.left_dock, "filter_view", None) is not None:
+            self.left_dock.filter_view.refresh_color_labels(self.config)
 
     def _toggle_pick(self):
         def _mutate(it: CullingItem):
@@ -1900,6 +1970,16 @@ class CullingTabView(QWidget):
         elif key in (Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4, Qt.Key.Key_5):
             val = key - Qt.Key.Key_0
             self.set_current_rating(val)
+            return
+        # Color categories (6 = Rot, 7 = Grün, 9 = Blau)
+        elif key == Qt.Key.Key_6:
+            self.toggle_color_label("Red")
+            return
+        elif key == Qt.Key.Key_7:
+            self.toggle_color_label("Green")
+            return
+        elif key == Qt.Key.Key_9:
+            self.toggle_color_label("Blue")
             return
         # Workflow Status
         elif key == Qt.Key.Key_Q:
