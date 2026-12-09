@@ -132,7 +132,7 @@ class AppConfig:
     transfer_source_last_folder: str = ""
     transfer_target_last_folder: str = ""
     transfer_reconcile_method: str = "filename"  # "filename", "exif", "sha256"
-    transfer_reconcile_scope: str = "all"        # "all" or "filtered"
+    transfer_reconcile_scope: str = "all"        # "all", "filtered", or "selected"
     # Fenster & Layout-Zustände (Persistente UI-Wiederherstellung)
     theme: str = "dark"  # "dark", "light", "system"
     window_width: int = 1280

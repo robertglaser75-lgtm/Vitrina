@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.38.10")
+        self.assertEqual(__version__, "0.39.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1977,6 +1977,44 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             missing_filtered = tt.reconcile_missing_files("jpg")
             self.assertEqual([p.name for p in missing_filtered], ["keep_5.jpg"])
             self.assertIn("Filter", tt.lbl_reconcile_status.text())
+            tt.close()
+
+    def test_transfer_reconcile_scope_selected(self):
+        from gui_qt.views.transfer_tab import TransferItem, TransferTabView
+
+        with tempfile.TemporaryDirectory() as src_dir, tempfile.TemporaryDirectory() as dst_dir:
+            src_a = Path(src_dir) / "a_existing.jpg"
+            src_b = Path(src_dir) / "b_missing_checked.jpg"
+            src_c = Path(src_dir) / "c_missing_unchecked.jpg"
+            for p in (src_a, src_b, src_c):
+                p.write_bytes(b"img")
+            (Path(dst_dir) / "a_existing.jpg").write_bytes(b"img")
+
+            cfg = AppConfig(transfer_source_dir=src_dir, transfer_target_dir=dst_dir)
+            tt = TransferTabView(cfg)
+            tt.pane_source.current_folder = Path(src_dir)
+            tt.pane_dest.current_folder = Path(dst_dir)
+            tt.pane_source.all_items = [
+                TransferItem(src_a, src_a.name, ".jpg", 3, 0.0, False, True, False, True),
+                TransferItem(src_b, src_b.name, ".jpg", 3, 0.0, False, True, False, True),
+                TransferItem(src_c, src_c.name, ".jpg", 3, 0.0, False, True, False, True),
+            ]
+            tt.pane_source.apply_filter()
+
+            # Switch to "selected" scope
+            tt.act_reconcile_scope_selected.trigger()
+            self.assertEqual(cfg.transfer_reconcile_scope, "selected")
+
+            # Without checked items, nothing is reconciled and clear status is shown
+            self.assertEqual(tt.reconcile_missing_files("jpg"), [])
+            self.assertIn("Keine Dateien links markiert", tt.lbl_reconcile_status.text())
+
+            # Mark a_existing (present on right) and b_missing_checked (missing on right); leave c unchecked
+            tt.pane_source._checked_paths = {str(src_a), str(src_b)}
+            missing = tt.reconcile_missing_files("jpg")
+            self.assertEqual([p.name for p in missing], ["b_missing_checked.jpg"])
+            self.assertEqual(tt.pane_source._checked_paths, {str(src_b)})
+            self.assertIn("Markiert", tt.lbl_reconcile_status.text())
             tt.close()
 
     def test_culling_external_editor_scope_current_vs_all(self):

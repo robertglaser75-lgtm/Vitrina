@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.39.0] - 2026-12-09
+
+### Hinzugefügt
+- **Abgleich-Bereich „Nur markierte Dateien“ (`transfer_tab.py`, `core/config.py`):**
+  - Im *Abgleich*-Menü steht neben *Alle Dateien im Quellordner* und *Nur aktueller Filter* nun auch *Nur markierte Dateien* (`transfer_reconcile_scope = "selected"`) zur Verfügung, um gezielt zu prüfen, welche der links markierten Dateien rechts noch fehlen (bereits vorhandene werden anschließend abgewählt).
+
 ## [0.38.10] - 2026-12-08
 
 ### Behoben

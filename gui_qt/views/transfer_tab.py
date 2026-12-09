@@ -1832,7 +1832,7 @@ class TransferTabView(QWidget):
 
         self.act_reconcile_scope_all = reconcile_menu.addAction("Alle Dateien im Quellordner")
         self.act_reconcile_scope_all.setCheckable(True)
-        self.act_reconcile_scope_all.setChecked(cur_scope != "filtered")
+        self.act_reconcile_scope_all.setChecked(cur_scope not in ("filtered", "selected"))
         self.act_reconcile_scope_all.triggered.connect(lambda: self._set_reconcile_scope("all"))
         scope_group.addAction(self.act_reconcile_scope_all)
 
@@ -1841,6 +1841,13 @@ class TransferTabView(QWidget):
         self.act_reconcile_scope_filtered.setChecked(cur_scope == "filtered")
         self.act_reconcile_scope_filtered.triggered.connect(lambda: self._set_reconcile_scope("filtered"))
         scope_group.addAction(self.act_reconcile_scope_filtered)
+
+        self.act_reconcile_scope_selected = reconcile_menu.addAction("Nur markierte Dateien")
+        self.act_reconcile_scope_selected.setCheckable(True)
+        self.act_reconcile_scope_selected.setChecked(cur_scope == "selected")
+        self.act_reconcile_scope_selected.setToolTip("Prüft nur die aktuell links markierten Dateien gegen den Zielordner.")
+        self.act_reconcile_scope_selected.triggered.connect(lambda: self._set_reconcile_scope("selected"))
+        scope_group.addAction(self.act_reconcile_scope_selected)
 
         reconcile_menu.addSeparator()
 
@@ -2208,13 +2215,15 @@ class TransferTabView(QWidget):
         return self.reconcile_missing_files("both")
 
     def _set_reconcile_scope(self, scope: str):
-        """Persists whether reconciliation checks all items or only the active source filter."""
-        clean_scope = "filtered" if scope == "filtered" else "all"
+        """Persists whether reconciliation checks all, filtered, or currently marked source items."""
+        clean_scope = scope if scope in ("all", "filtered", "selected") else "all"
         self.config.transfer_reconcile_scope = clean_scope
         if hasattr(self, "act_reconcile_scope_all"):
             self.act_reconcile_scope_all.setChecked(clean_scope == "all")
         if hasattr(self, "act_reconcile_scope_filtered"):
             self.act_reconcile_scope_filtered.setChecked(clean_scope == "filtered")
+        if hasattr(self, "act_reconcile_scope_selected"):
+            self.act_reconcile_scope_selected.setChecked(clean_scope == "selected")
         try:
             self.config.save()
         except Exception:
@@ -2249,7 +2258,17 @@ class TransferTabView(QWidget):
 
         mode_clean = mode.lower()
         active_scope = (scope or getattr(self.config, "transfer_reconcile_scope", "all") or "all").lower()
-        source_pool = self.pane_source.filtered_items if active_scope == "filtered" else self.pane_source.all_items
+        if active_scope == "selected":
+            selected_paths = {str(p) for p in self.pane_source.get_effective_selected_paths()}
+            if not selected_paths:
+                self.lbl_reconcile_status.setText("Keine Dateien links markiert")
+                self.lbl_reconcile_status.setStyleSheet("color: #f87171; font-size: 9px;")
+                return []
+            source_pool = [it for it in self.pane_source.filtered_items if str(it.path) in selected_paths]
+        elif active_scope == "filtered":
+            source_pool = self.pane_source.filtered_items
+        else:
+            source_pool = self.pane_source.all_items
 
         candidate_items: List[TransferItem] = []
         for it in source_pool:
@@ -2385,7 +2404,11 @@ class TransferTabView(QWidget):
             "sha256": "SHA-256"
         }
         m_lbl = method_labels.get(method, "Name")
-        scope_suffix = ", Filter" if active_scope == "filtered" else ""
+        scope_suffix_map = {
+            "filtered": ", Filter",
+            "selected": ", Markiert",
+        }
+        scope_suffix = scope_suffix_map.get(active_scope, "")
         labels = {"jpg": "JPGs", "raw": "RAWs", "both": "RAW & JPG", "all": "Dateien"}
         lbl = labels.get(mode_clean, "Dateien")
         count = len(missing_items)
