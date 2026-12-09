@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.39.1")
+        self.assertEqual(__version__, "0.39.2")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2790,6 +2790,50 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertGreaterEqual(started_tasks[0].max_size[0], 400)
             self.assertGreaterEqual(started_tasks[0].max_size[1], 400)
             pane.close()
+
+    def test_culling_tree_preserves_expanded_folders_on_refresh(self):
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            parent_open = root / "2026"
+            child_open = parent_open / "2026-06"
+            grandchild = child_open / "Day1"
+            sibling_closed = root / "2025"
+            sibling_child = sibling_closed / "2025-01"
+            for d in (grandchild, sibling_child):
+                d.mkdir(parents=True)
+
+            cfg = AppConfig()
+            tree = CullingDirectoryTreeWidget(cfg)
+            tree.set_root_folder(root)
+
+            # Expand 2026 -> 2026-06, keep 2025 collapsed, and select 2026-06
+            self.assertTrue(tree.select_folder(child_open))
+            root_item = tree.model.item(0, 0)
+            for r in range(root_item.rowCount()):
+                item = root_item.child(r, 0)
+                if item and item.data(Qt.ItemDataRole.UserRole) == str(parent_open):
+                    idx_open = tree.model.indexFromItem(item)
+                    tree._on_node_expanded(idx_open)
+                    tree.tree_view.expand(idx_open)
+                    for cr in range(item.rowCount()):
+                        c_item = item.child(cr, 0)
+                        if c_item and c_item.data(Qt.ItemDataRole.UserRole) == str(child_open):
+                            c_idx = tree.model.indexFromItem(c_item)
+                            tree._on_node_expanded(c_idx)
+                            tree.tree_view.expand(c_idx)
+
+            # Refresh (simulating post-action tree rebuild)
+            tree.refresh()
+
+            # Verify 2026 and 2026-06 remain expanded while 2025 remains collapsed
+            expanded = tree._collect_expanded_paths()
+            self.assertIn(str(parent_open), expanded)
+            self.assertIn(str(child_open), expanded)
+            self.assertNotIn(str(sibling_closed), expanded)
+            self.assertEqual(tree._get_selected_folder(), child_open)
+            tree.close()
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

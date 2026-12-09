@@ -473,8 +473,47 @@ class CullingDirectoryTreeWidget(QWidget):
             self.btn_sort.setToolTip("Ordner-Sortierung: Aufsteigend (A–Z) – Klicken für Absteigend")
         self.refresh()
 
+    def _collect_expanded_paths(self) -> set[str]:
+        """Collects normalized path strings of all currently expanded tree nodes."""
+        expanded: set[str] = set()
+        root = self.model.item(0, 0)
+        if not root:
+            return expanded
+
+        def _walk(item: QStandardItem):
+            idx = self.model.indexFromItem(item)
+            if idx.isValid() and self.tree_view.isExpanded(idx):
+                p_str = item.data(Qt.ItemDataRole.UserRole)
+                if p_str:
+                    expanded.add(p_str)
+                for r in range(item.rowCount()):
+                    child = item.child(r, 0)
+                    if child and child.text() != DUMMY_ITEM_TEXT:
+                        _walk(child)
+
+        _walk(root)
+        return expanded
+
+    def _restore_expanded_paths(self, parent_item: QStandardItem, expanded: set[str]):
+        """Re-expands previously expanded child nodes top-down after a tree rebuild."""
+        if not expanded:
+            return
+        for r in range(parent_item.rowCount()):
+            child = parent_item.child(r, 0)
+            if not child or child.text() == DUMMY_ITEM_TEXT:
+                continue
+            p_str = child.data(Qt.ItemDataRole.UserRole)
+            if p_str and p_str in expanded:
+                child_idx = self.model.indexFromItem(child)
+                self._on_node_expanded(child_idx)
+                self.tree_view.expand(child_idx)
+                self._restore_expanded_paths(child, expanded)
+
     def refresh(self):
-        """Re-scans the directory tree from the root path."""
+        """Re-scans the directory tree from the root path while preserving expanded folders."""
+        expanded_paths = self._collect_expanded_paths()
+        selected_folder = self._get_selected_folder() if self.model.rowCount() > 0 else None
+
         self.model.removeRows(0, self.model.rowCount())
         if not self.root_path or not self.root_path.exists():
             return
@@ -490,6 +529,11 @@ class CullingDirectoryTreeWidget(QWidget):
         # Expand root item by default so user sees immediate contents
         root_idx = self.model.indexFromItem(root_item)
         self.tree_view.expand(root_idx)
+
+        # Restore previously expanded subtrees and selection
+        self._restore_expanded_paths(root_item, expanded_paths)
+        if selected_folder and selected_folder.exists():
+            self.select_folder(selected_folder)
 
     def _get_item_colors(self, total: int, raw: int, jpg: int):
         """Returns theme-compliant foreground colors for folder photo counts."""
