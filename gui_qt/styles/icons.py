@@ -1286,27 +1286,33 @@ def get_tree_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     return _make_icon(_draw, size)
 
 
-def fit_pixmap_in_box(pix: QPixmap, box_w: int, box_h: int) -> QIcon:
+def fit_pixmap_in_box(pix: QPixmap, box_w: int, box_h: int, dpr: float = 1.0) -> QIcon:
     """Centers a KeepAspectRatio-scaled pixmap inside a fixed box_w x box_h QIcon.
 
     Ensures portrait and landscape thumbnails occupy identical dimensions so
-    tile labels and metadata align uniformly across grid views.
+    tile labels and metadata align uniformly across grid views, preserving
+    sharpness on HiDPI displays when ``dpr > 1.0``.
     """
     box_w = max(16, int(box_w))
     box_h = max(16, int(box_h))
-    canvas = QPixmap(box_w, box_h)
+    scale = max(1.0, float(dpr or 1.0))
+    phys_w = max(16, int(round(box_w * scale)))
+    phys_h = max(16, int(round(box_h * scale)))
+    canvas = QPixmap(phys_w, phys_h)
+    canvas.setDevicePixelRatio(scale)
     canvas.fill(Qt.GlobalColor.transparent)
     if not pix.isNull():
         scaled = pix.scaled(
-            box_w,
-            box_h,
+            phys_w,
+            phys_h,
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
+        scaled.setDevicePixelRatio(scale)
         painter = QPainter(canvas)
-        x = (box_w - scaled.width()) // 2
-        y = (box_h - scaled.height()) // 2
-        painter.drawPixmap(x, y, scaled)
+        x = (box_w - (scaled.width() / scale)) / 2.0
+        y = (box_h - (scaled.height() / scale)) / 2.0
+        painter.drawPixmap(QPointF(x, y), scaled)
         painter.end()
     return QIcon(canvas)
 

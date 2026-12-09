@@ -306,6 +306,7 @@ class TransferPaneWidget(QWidget):
         self._checked_paths: Set[str] = set()
         self._last_checked_row: Optional[int] = None
         self._thumb_cache: Dict[str, QPixmap] = {}
+        self._thumb_cache_req_dim: Dict[str, int] = {}
         self._pending_thumb_paths: Set[str] = set()
         self._last_tree_width: int = 190
         self._last_files_width: int = 420
@@ -1338,17 +1339,28 @@ class TransferPaneWidget(QWidget):
             root_key = "transfer_source_dir" if self.is_source else "transfer_target_dir"
             setattr(self.config, root_key, str(root_p))
 
+    def _get_dpr(self) -> float:
+        try:
+            return max(1.0, float(self.devicePixelRatioF()))
+        except Exception:
+            return 1.0
+
+    def _get_thumbnail_decode_dim(self, display_dim: int) -> int:
+        """Returns a sharp decode resolution for thumbnails, accounting for HiDPI and view upgrades."""
+        return min(512, max(400, int(round(max(80, display_dim) * self._get_dpr() * 2.0))))
+
     def _update_grid_item_size(self, thumb_size: int):
         self.list_grid.setIconSize(QSize(thumb_size, thumb_size))
         tile_sz = QSize(thumb_size + 24, thumb_size + 48)
         self.list_grid.setGridSize(tile_sz)
+        dpr = self._get_dpr()
         for i in range(self.list_grid.count()):
             item = self.list_grid.item(i)
             if item is not None:
                 item.setSizeHint(tile_sz)
                 p_str = item.data(Qt.ItemDataRole.UserRole)
                 if p_str and p_str in self._thumb_cache:
-                    item.setIcon(fit_pixmap_in_box(self._thumb_cache[p_str], thumb_size, thumb_size))
+                    item.setIcon(fit_pixmap_in_box(self._thumb_cache[p_str], thumb_size, thumb_size, dpr=dpr))
 
     def _populate_views(self):
         """Fills both QTableWidget and QListWidget with current filtered items."""
@@ -1406,7 +1418,7 @@ class TransferPaneWidget(QWidget):
             icon_dim = max(80, self.list_grid.iconSize().width())
             grid_item.setSizeHint(self.list_grid.gridSize())
             if str(it.path) in self._thumb_cache:
-                grid_item.setIcon(fit_pixmap_in_box(self._thumb_cache[str(it.path)], icon_dim, icon_dim))
+                grid_item.setIcon(fit_pixmap_in_box(self._thumb_cache[str(it.path)], icon_dim, icon_dim, dpr=self._get_dpr()))
             else:
                 grid_item.setIcon(default_icon)
 
@@ -1430,17 +1442,20 @@ class TransferPaneWidget(QWidget):
         _, thumb_dim = self._parse_view_mode_key(self.combo_view_mode.currentData())
         if thumb_dim <= 0:
             thumb_dim = 140
+        decode_dim = self._get_thumbnail_decode_dim(thumb_dim)
 
         thread_pool = QThreadPool.globalInstance()
         for it in self.filtered_items:
             path_str = str(it.path)
-            if path_str not in self._thumb_cache and path_str not in self._pending_thumb_paths:
+            already_sharp = path_str in self._thumb_cache and self._thumb_cache_req_dim.get(path_str, 0) >= decode_dim
+            if not already_sharp and path_str not in self._pending_thumb_paths:
                 self._pending_thumb_paths.add(path_str)
+                self._thumb_cache_req_dim[path_str] = decode_dim
                 task = ThumbnailTask(
                     path=it.path,
                     key_path=path_str,
                     signals=self._thumb_signals,
-                    max_size=(thumb_dim, thumb_dim)
+                    max_size=(decode_dim, decode_dim)
                 )
                 thread_pool.start(task)
 
@@ -1450,7 +1465,7 @@ class TransferPaneWidget(QWidget):
         pixmap = QPixmap.fromImage(qimage)
         self._thumb_cache[path_str] = pixmap
         icon_dim = max(80, self.list_grid.iconSize().width())
-        boxed_icon = fit_pixmap_in_box(pixmap, icon_dim, icon_dim)
+        boxed_icon = fit_pixmap_in_box(pixmap, icon_dim, icon_dim, dpr=self._get_dpr())
 
         for idx in range(self.list_grid.count()):
             item = self.list_grid.item(idx)

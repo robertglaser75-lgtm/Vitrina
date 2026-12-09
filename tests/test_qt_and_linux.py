@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.39.0")
+        self.assertEqual(__version__, "0.39.1")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2755,6 +2755,41 @@ class TestWorkflowStatusTracking(unittest.TestCase):
 
         self.assertEqual(icon_p.pixmap(220, 165).size(), QSize(220, 165))
         self.assertEqual(icon_l.pixmap(220, 165).size(), QSize(220, 165))
+
+        # HiDPI dpr=2.0 preserves 2x physical pixels inside the icon
+        hidpi_icon = fit_pixmap_in_box(QPixmap(500, 500), 200, 200, dpr=2.0)
+        hidpi_pix = hidpi_icon.pixmap(QSize(200, 200), 2.0)
+        self.assertGreaterEqual(hidpi_pix.width(), 400)
+        self.assertGreaterEqual(hidpi_pix.height(), 400)
+
+    def test_transfer_large_preview_uses_high_res_thumbnails_and_reloads_undersized_cache(self):
+        from unittest.mock import patch
+        from PySide6.QtGui import QPixmap
+        from gui_qt.views.transfer_tab import TransferItem, TransferPaneWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            img_path = Path(tmpdir) / "photo.jpg"
+            img_path.write_bytes(b"img")
+            cfg = AppConfig()
+            pane = TransferPaneWidget(title="Quelle", is_source=True, config=cfg)
+            pane.current_folder = Path(tmpdir)
+            pane.all_items = [
+                TransferItem(img_path, img_path.name, ".jpg", 3, 0.0, False, True, False, True)
+            ]
+            pane.filtered_items = list(pane.all_items)
+
+            # Simulate an old low-res cache entry from a small preview
+            pane._thumb_cache[str(img_path)] = QPixmap(80, 80)
+            pane._thumb_cache_req_dim[str(img_path)] = 80
+
+            started_tasks = []
+            with patch("PySide6.QtCore.QThreadPool.start", side_effect=lambda t: started_tasks.append(t)):
+                pane.set_view_mode("grid", 200)
+
+            self.assertEqual(len(started_tasks), 1)
+            self.assertGreaterEqual(started_tasks[0].max_size[0], 400)
+            self.assertGreaterEqual(started_tasks[0].max_size[1], 400)
+            pane.close()
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

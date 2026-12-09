@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.39.1] - 2026-12-09
+
+### Behoben
+- **Scharfe Kachel-Vorschauen bei *Vorschau: Groß* (`transfer_tab.py`, `icons.py`):**
+  - Thumbnails werden nun mit höherer Zielauflösung (mind. `400 px`, skaliert mit `devicePixelRatioF()`, bis `512 px`) dekodiert, und zu niedrig aufgelöste Cache-Einträge (z. B. nach Wechsel von *Klein* auf *Groß*) werden automatisch hochauflösend nachgeladen.
+  - `fit_pixmap_in_box()` unterstützt nun `dpr` für scharfe Darstellung auf HiDPI-Displays.
+
 ## [0.39.0] - 2026-12-09
 
 ### Hinzugefügt
