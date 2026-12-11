@@ -334,10 +334,6 @@ class CullingFilterWidget(QWidget):
         lt_tags.addWidget(lbl_tags)
 
         # Interactive Star Toggle Row: [0★ crossed] [1★] [2★] [3★] [4★] [5★]
-        lbl_stars = QLabel("Sterne:")
-        lbl_stars.setStyleSheet("font-size: 11px; color: #cbd5e1;")
-        lt_tags.addWidget(lbl_stars)
-
         stars_row = QHBoxLayout()
         stars_row.setSpacing(3)
         self.rating_buttons: Dict[int, QPushButton] = {}
@@ -357,10 +353,6 @@ class CullingFilterWidget(QWidget):
         self._sync_rating_icons()
 
         # Interactive Color Circle Toggle Row (unfilled rings -> filled circles on click)
-        lbl_colors = QLabel("Farbkategorien:")
-        lbl_colors.setStyleSheet("font-size: 11px; color: #cbd5e1;")
-        lt_tags.addWidget(lbl_colors)
-
         colors_row = QHBoxLayout()
         colors_row.setSpacing(4)
         self.color_buttons: Dict[str, QPushButton] = {}

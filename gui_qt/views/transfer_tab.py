@@ -32,16 +32,16 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig, COLOR_CATEGORIES, RATING_FILTER_OPTIONS, matches_color_filter, matches_rating_mode
+from core.config import AppConfig, COLOR_CATEGORIES
 from core.drive_detector import format_size
 from core.exif_reader import extract_metadata
 from core.perf_tracker import perf_tracker
 from core.xmp_sync import read_xmp_workflow_info
 from gui_qt.styles.icons import (
     fit_pixmap_in_box, get_archive_icon, get_arrow_right_icon, get_camera_icon, get_check_all_icon,
-    get_clear_icon, get_files_icon, get_filmstrip_icon, get_folder_icon,
+    get_clear_icon, get_color_circle_icon, get_files_icon, get_filmstrip_icon, get_folder_icon,
     get_gear_icon, get_grid_icon, get_grid_large_icon, get_grid_small_icon,
-    get_history_icon, get_invert_icon, get_list_icon, get_move_icon,
+    get_history_icon, get_invert_icon, get_list_icon, get_move_icon, get_no_star_icon,
     get_quick_icon, get_refresh_icon, get_rename_icon, get_search_icon, get_sort_icon,
     get_star_icon, get_swap_icon, get_tag_icon, get_tree_icon, get_uncheck_all_icon, get_video_icon
 )
@@ -513,30 +513,46 @@ class TransferPaneWidget(QWidget):
 
         filter_layout.addLayout(f_row1)
 
-        # Row 1b: Independent Rating & Color Category Filters (combinable with AND)
+        # Row 1b: Visual Multi-Select Star & Color Circle Filters (combinable with AND)
         f_row_meta = QHBoxLayout()
-        f_row_meta.setSpacing(4)
+        f_row_meta.setSpacing(3)
 
-        self.combo_rating = ResponsiveComboBox()
-        self.combo_rating.setToolTip("Sterne-Filter: Alle Bewertungen")
-        for r_label, r_key in RATING_FILTER_OPTIONS:
-            self.combo_rating.addItem(get_star_icon(r_key != "ALL", color="#fbbf24" if r_key != "ALL" else "#94a3b8", size=12), r_label, r_key)
-        self.combo_rating.currentTextChanged.connect(lambda t: self.combo_rating.setToolTip(f"Sterne-Filter: {t}"))
-        self.combo_rating.currentIndexChanged.connect(self.apply_filter)
-        f_row_meta.addWidget(self.combo_rating, 1)
+        self.rating_buttons: Dict[int, QPushButton] = {}
+        for r_val in range(0, 6):
+            btn = QPushButton()
+            btn.setObjectName("cullingFilterToggleBtn")
+            btn.setCheckable(True)
+            btn.setChecked(False)
+            btn.setFixedSize(24, 22)
+            btn.setIconSize(QSize(14, 14))
+            btn.setToolTip("Ohne Stern (0★)" if r_val == 0 else f"{r_val} Stern" if r_val == 1 else f"{r_val} Sterne")
+            btn.toggled.connect(self._on_filter_toggle_changed)
+            f_row_meta.addWidget(btn)
+            self.rating_buttons[r_val] = btn
 
-        self.combo_color = ResponsiveComboBox()
-        self.combo_color.setToolTip("Farbkategorie-Filter: Alle Farblabels")
-        self.combo_color.addItem(get_tag_icon("#94a3b8", 12), "Alle Farblabels", "ALL")
-        self.combo_color.addItem(get_tag_icon("#38bdf8", 12), "Mit Farblabel", "ANY")
-        for c_key, _, _, c_hex, c_emoji in COLOR_CATEGORIES:
-            self.combo_color.addItem(get_tag_icon(c_hex, 12), f"{c_emoji} {self.config.get_color_label_display(c_key)}", c_key)
-        self.combo_color.addItem(get_tag_icon("#eab308", 12), "🟡 Gelb", "Yellow")
-        self.combo_color.addItem(get_tag_icon("#a855f7", 12), "🟣 Lila", "Purple")
-        self.combo_color.addItem(get_clear_icon("#94a3b8", 12), "Ohne Farblabel", "NONE")
-        self.combo_color.currentTextChanged.connect(lambda t: self.combo_color.setToolTip(f"Farbkategorie-Filter: {t}"))
-        self.combo_color.currentIndexChanged.connect(self.apply_filter)
-        f_row_meta.addWidget(self.combo_color, 1)
+        f_row_meta.addSpacing(6)
+
+        self.color_buttons: Dict[str, QPushButton] = {}
+        self._color_hex_map: Dict[str, str] = {k: hx for k, _, _, hx, _ in COLOR_CATEGORIES}
+        self._color_hex_map.update({"Yellow": "#eab308", "Purple": "#a855f7"})
+        color_order = [(k, name, hx) for k, name, _, hx, _ in COLOR_CATEGORIES] + [
+            ("Yellow", "Gelb", "#eab308"),
+            ("Purple", "Lila", "#a855f7"),
+        ]
+        for c_key, c_name, _ in color_order:
+            btn = QPushButton()
+            btn.setObjectName("cullingFilterToggleBtn")
+            btn.setCheckable(True)
+            btn.setChecked(False)
+            btn.setFixedSize(24, 22)
+            btn.setIconSize(QSize(14, 14))
+            btn.setToolTip(c_name)
+            btn.toggled.connect(self._on_filter_toggle_changed)
+            f_row_meta.addWidget(btn)
+            self.color_buttons[c_key] = btn
+
+        f_row_meta.addStretch()
+        self._sync_filter_toggle_icons()
 
         filter_layout.addLayout(f_row_meta)
 
@@ -1251,18 +1267,33 @@ class TransferPaneWidget(QWidget):
         if changed:
             self.apply_filter()
 
+    def _sync_filter_toggle_icons(self):
+        """Updates filled/unfilled icons for star and color circle filter buttons."""
+        for r_val, btn in self.rating_buttons.items():
+            checked = btn.isChecked()
+            if r_val == 0:
+                btn.setIcon(get_no_star_icon(filled=checked, color="#cbd5e1" if checked else "#94a3b8", size=14))
+            else:
+                btn.setIcon(get_star_icon(filled=checked, color="#fbbf24", size=14))
+        for c_key, btn in self.color_buttons.items():
+            hx = self._color_hex_map.get(c_key, "#94a3b8")
+            btn.setIcon(get_color_circle_icon(hx, filled=btn.isChecked(), size=14))
+
+    def _on_filter_toggle_changed(self, _checked: bool):
+        self._sync_filter_toggle_icons()
+        self.apply_filter()
+
     def refresh_color_labels(self):
-        """Updates color category filter labels in combo_status and combo_color from config meanings."""
+        """Updates color category filter labels and circle tooltips from config meanings."""
         for c_key, _, _, _, c_emoji in COLOR_CATEGORIES:
-            display = f"{c_emoji} {self.config.get_color_label_display(c_key)}"
+            disp_text = self.config.get_color_label_display(c_key)
+            display = f"{c_emoji} {disp_text}"
             if hasattr(self, "combo_status"):
                 idx = self.combo_status.findData(f"color:{c_key}")
                 if idx >= 0:
                     self.combo_status.setItemText(idx, display)
-            if hasattr(self, "combo_color"):
-                idx_c = self.combo_color.findData(c_key)
-                if idx_c >= 0:
-                    self.combo_color.setItemText(idx_c, display)
+            if hasattr(self, "color_buttons") and c_key in self.color_buttons:
+                self.color_buttons[c_key].setToolTip(f"Farbkategorie: {disp_text}")
 
     def _sort_items(self, items: List[TransferItem]) -> List[TransferItem]:
         """Sorts filtered items according to selected sort field and direction."""
@@ -1287,8 +1318,8 @@ class TransferPaneWidget(QWidget):
         query = self.edit_search.text().strip().lower()
         type_idx = self.combo_type.currentIndex()
         status_key = str(self.combo_status.currentData() or "all")
-        rating_mode = str(self.combo_rating.currentData() or "ALL") if hasattr(self, "combo_rating") else "ALL"
-        color_filter = str(self.combo_color.currentData() or "ALL") if hasattr(self, "combo_color") else "ALL"
+        sel_ratings = {r for r, btn in self.rating_buttons.items() if btn.isChecked()} if hasattr(self, "rating_buttons") else set()
+        sel_colors = {c for c, btn in self.color_buttons.items() if btn.isChecked()} if hasattr(self, "color_buttons") else set()
 
         filtered: List[TransferItem] = []
         for it in self.all_items:
@@ -1322,10 +1353,10 @@ class TransferPaneWidget(QWidget):
                 if it.color_label != target_color:
                     continue
 
-            # Independent multi-criteria rating & color filters (combined with AND)
-            if not matches_rating_mode(it.rating, rating_mode):
+            # Independent multi-criteria star & color circle filters (combined with AND)
+            if sel_ratings and it.rating not in sel_ratings:
                 continue
-            if not matches_color_filter(it.color_label, color_filter):
+            if sel_colors and it.color_label not in sel_colors:
                 continue
 
             filtered.append(it)
@@ -1338,10 +1369,19 @@ class TransferPaneWidget(QWidget):
         self.edit_search.clear()
         self.combo_type.setCurrentIndex(0)
         self.combo_status.setCurrentIndex(0)
-        if hasattr(self, "combo_rating"):
-            self.combo_rating.setCurrentIndex(0)
-        if hasattr(self, "combo_color"):
-            self.combo_color.setCurrentIndex(0)
+        if hasattr(self, "rating_buttons"):
+            for btn in self.rating_buttons.values():
+                btn.blockSignals(True)
+                btn.setChecked(False)
+                btn.blockSignals(False)
+        if hasattr(self, "color_buttons"):
+            for btn in self.color_buttons.values():
+                btn.blockSignals(True)
+                btn.setChecked(False)
+                btn.blockSignals(False)
+        if hasattr(self, "rating_buttons") or hasattr(self, "color_buttons"):
+            self._sync_filter_toggle_icons()
+            self.apply_filter()
 
     @staticmethod
     def _parse_view_mode_key(key: Optional[str]) -> tuple:

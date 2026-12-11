@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.42.0")
+        self.assertEqual(__version__, "0.42.1")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2958,21 +2958,32 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["blue_3.jpg", "green_2.jpg"])
         fw.close()
 
-        # Same combined multi-criteria filtering in TransferPaneWidget
+        # Same combined multi-criteria visual toggle filtering in TransferPaneWidget
         pane = TransferPaneWidget(title="Quelle", is_source=True, config=cfg)
         pane.all_items = [
+            TransferItem(Path("zero.jpg"), "zero.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=0, color_label=""),
             TransferItem(Path("blue_2.jpg"), "blue_2.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=2, color_label="Blue"),
             TransferItem(Path("blue_3.jpg"), "blue_3.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=3, color_label="Blue"),
             TransferItem(Path("green_2.jpg"), "green_2.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=2, color_label="Green"),
             TransferItem(Path("green_3.jpg"), "green_3.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=3, color_label="Green"),
         ]
-        pane.combo_color.setCurrentIndex(pane.combo_color.findData("Blue"))
-        pane.combo_rating.setCurrentIndex(pane.combo_rating.findData("MIN_3"))
+        # Blue circle AND 3★ -> blue_3.jpg
+        pane.color_buttons["Blue"].click()
+        pane.rating_buttons[3].click()
         self.assertEqual([it.name for it in pane.filtered_items], ["blue_3.jpg"])
+        pane._clear_filters()
 
-        pane.combo_color.setCurrentIndex(pane.combo_color.findData("Green"))
-        pane.combo_rating.setCurrentIndex(pane.combo_rating.findData("LT_3"))
+        # Green circle AND 0..2★ -> green_2.jpg
+        pane.color_buttons["Green"].click()
+        pane.rating_buttons[0].click()
+        pane.rating_buttons[1].click()
+        pane.rating_buttons[2].click()
         self.assertEqual([it.name for it in pane.filtered_items], ["green_2.jpg"])
+        pane._clear_filters()
+
+        # 0★ only -> zero.jpg
+        pane.rating_buttons[0].click()
+        self.assertEqual([it.name for it in pane.filtered_items], ["zero.jpg"])
         pane.close()
 
     def test_culling_tree_delete_empty_folders(self):
