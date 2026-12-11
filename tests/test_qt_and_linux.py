@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.42.2")
+        self.assertEqual(__version__, "0.43.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1753,7 +1753,7 @@ class TestWorkflowStatusTracking(unittest.TestCase):
 
             self.assertFalse(pane.table_view.verticalHeader().isVisible())
             self.assertTrue(pane.table_view.horizontalHeader().sectionsClickable())
-            self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☐")
+            self.assertEqual(pane.table_view.model().headerData(0, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole), "☐")
             self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
 
             # Real mouse click on header section 0 selects all
@@ -1766,13 +1766,13 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             pos0 = QPoint(hdr.sectionViewportPosition(0) + hdr.sectionSize(0) // 2, hdr.height() // 2)
             QTest.mouseClick(hdr.viewport(), Qt.MouseButton.LeftButton, pos=pos0)
             QApplication.processEvents()
-            self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☑")
+            self.assertEqual(pane.table_view.model().headerData(0, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole), "☑")
             self.assertIn("2 markiert von 2 Dateien", pane.lbl_bottom_status.text())
 
             # Clicking header section 0 again deselects all
             QTest.mouseClick(hdr.viewport(), Qt.MouseButton.LeftButton, pos=pos0)
             QApplication.processEvents()
-            self.assertEqual(pane.table_view.horizontalHeaderItem(0).text(), "☐")
+            self.assertEqual(pane.table_view.model().headerData(0, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole), "☐")
             self.assertIn("0 markiert von 2 Dateien", pane.lbl_bottom_status.text())
             tt.close()
 
@@ -1795,25 +1795,25 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             QApplication.processEvents()
 
             # 1. Check row 1 without Shift
-            pane.table_view.item(1, 0).setCheckState(Qt.CheckState.Checked)
+            pane.proxy_model.setData(pane.proxy_model.index(1, 0), Qt.CheckState.Checked, Qt.ItemDataRole.CheckStateRole)
             self.assertEqual(len(pane._checked_paths), 1)
 
             # 2. Check row 3 with Shift held -> rows 1, 2, 3 all checked
             QApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
             with patch.object(QApplication, "keyboardModifiers", return_value=Qt.KeyboardModifier.ShiftModifier):
-                pane.table_view.item(3, 0).setCheckState(Qt.CheckState.Checked)
+                pane.proxy_model.setData(pane.proxy_model.index(3, 0), Qt.CheckState.Checked, Qt.ItemDataRole.CheckStateRole)
             QApplication.restoreOverrideCursor()
             self.assertEqual(len(pane._checked_paths), 3)
             for r in (1, 2, 3):
-                self.assertEqual(pane.table_view.item(r, 0).checkState(), Qt.CheckState.Checked)
-            # Switching to grid lazily syncs check states from _checked_paths
+                self.assertEqual(pane.proxy_model.index(r, 0).data(Qt.ItemDataRole.CheckStateRole), Qt.CheckState.Checked)
+            # Switching to grid shows synced check states via GridProxyModel
             pane.set_view_mode("grid", 140)
             for r in (1, 2, 3):
-                self.assertEqual(pane.list_grid.item(r).checkState(), Qt.CheckState.Checked)
+                self.assertEqual(pane.grid_proxy_model.index(r, 0).data(Qt.ItemDataRole.CheckStateRole), Qt.CheckState.Checked)
 
             # 3. Verify thumbnail requests are not capped at 150
             from gui_qt.views.transfer_tab import TransferItem
-            pane.filtered_items = [
+            pane.all_items = [
                 TransferItem(
                     path=Path(tmpdir) / f"img_{i % 5:02d}.jpg" if False else Path(tmpdir) / f"virtual_{i:03d}.jpg",
                     name=f"virtual_{i:03d}.jpg", extension=".jpg", size=100, mtime=0.0,
@@ -1933,11 +1933,11 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             pane.apply_filter()
 
             # All 4 visible and grid items show star rating
-            self.assertEqual(pane.list_grid.count(), 4)
-            self.assertIn("☆☆☆☆☆", pane.list_grid.item(0).text())
-            self.assertIn("★★☆☆☆", pane.list_grid.item(1).text())
-            self.assertIn("★★★★☆", pane.list_grid.item(2).text())
-            self.assertIn("★★★★★", pane.list_grid.item(3).text())
+            self.assertEqual(pane.list_grid.model().rowCount(), 4)
+            self.assertIn("☆☆☆☆☆", pane.list_grid.model().index(0, 0).data(Qt.ItemDataRole.DisplayRole))
+            self.assertIn("★★☆☆☆", pane.list_grid.model().index(1, 0).data(Qt.ItemDataRole.DisplayRole))
+            self.assertIn("★★★★☆", pane.list_grid.model().index(2, 0).data(Qt.ItemDataRole.DisplayRole))
+            self.assertIn("★★★★★", pane.list_grid.model().index(3, 0).data(Qt.ItemDataRole.DisplayRole))
 
             # Filter by 3★+ -> only c.jpg (4) and d.jpg (5)
             idx_3 = pane.combo_status.findData("rating:3")
@@ -3010,20 +3010,24 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         pane._thumb_cache[str(p2)] = QPixmap(400, 400)
         pane._thumb_cache_req_dim[str(p2)] = 400
 
-        # In List mode, filtering only populates table_view and marks grid dirty
-        pane.set_view_mode("list")
-        pane.apply_filter()
-        self.assertFalse(pane._table_dirty)
-        self.assertTrue(pane._grid_dirty)
-        self.assertEqual(pane.table_view.rowCount(), 2)
-
-        # In Grid mode, fit_pixmap_in_box is cached across repeated filter toggles
+        # Model/Proxy: filtering in List mode updates proxy without calling fit_pixmap_in_box
         with patch("gui_qt.views.transfer_tab.fit_pixmap_in_box", wraps=__import__("gui_qt.styles.icons", fromlist=["fit_pixmap_in_box"]).fit_pixmap_in_box) as mock_box:
+            pane.set_view_mode("list")
+            pane.apply_filter()
+            self.assertEqual(pane.table_view.model().rowCount(), 2)
+            self.assertEqual(mock_box.call_count, 0)
+
+            # In Grid mode, fit_pixmap_in_box is cached across repeated filter toggles
             pane.set_view_mode("grid", 140)
+            # Trigger DecorationRole evaluation for both visible rows
+            for r in range(pane.list_grid.model().rowCount()):
+                _ = pane.list_grid.model().index(r, 0).data(Qt.ItemDataRole.DecorationRole)
             first_calls = mock_box.call_count
             self.assertEqual(first_calls, 2)
             pane.color_buttons["Blue"].click()
             pane.color_buttons["Blue"].click()
+            for r in range(pane.list_grid.model().rowCount()):
+                _ = pane.list_grid.model().index(r, 0).data(Qt.ItemDataRole.DecorationRole)
             self.assertEqual(mock_box.call_count, first_calls)
         pane.close()
 

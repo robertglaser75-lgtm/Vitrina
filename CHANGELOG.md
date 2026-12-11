@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.0] - 2026-12-11
+
+### Optimiert
+- **Model/Proxy-Architektur für den Tab *Sichern & Archivieren* (`transfer_tab.py`):**
+  - `TransferPaneWidget` nutzt nun `TransferItemModel` (`QAbstractTableModel`), `TransferFilterProxyModel` (`QSortFilterProxyModel`) und `TransferGridProxyModel` (`QIdentityProxyModel`) mit `QTableView` und `QListView`.
+  - Filter- und Sortierwechsel führen nur noch ein schnelles `invalidateFilter()` / `sort()` ohne Objekt-Neuerzeugung durch; Checkbox-Zustände und nachgeladene Thumbnails synchronisieren beide Ansichten direkt über `dataChanged`.
+
 ## [0.42.2] - 2026-12-11
 
 ### Optimiert

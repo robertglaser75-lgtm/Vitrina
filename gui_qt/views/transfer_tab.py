@@ -22,14 +22,17 @@ import os
 from pathlib import Path
 from typing import Counter as CounterType, Dict, List, Optional, Set, Tuple, Union
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRunnable, Qt, Signal, QSize, QStringListModel, QThreadPool, QTimer
+from PySide6.QtCore import (
+    QAbstractTableModel, QEvent, QIdentityProxyModel, QModelIndex, QObject, QPoint, QRunnable,
+    QSortFilterProxyModel, Qt, Signal, QSize, QStringListModel, QThreadPool, QTimer
+)
 from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFileDialog,
     QFrame, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
+    QLabel, QLineEdit, QListView, QMenu, QMessageBox,
     QProgressBar, QPushButton, QSizePolicy, QSplitter, QStackedWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+    QTableView, QVBoxLayout, QWidget
 )
 
 from core.config import AppConfig, COLOR_CATEGORIES
@@ -280,6 +283,252 @@ class _TransferXmpTask(QRunnable):
             pass
 
 
+class TransferItemModel(QAbstractTableModel):
+    """Lightweight table model backing both QTableView and QListView in TransferPaneWidget."""
+
+    HEADERS = ["☐", "Dateiname", "Typ", "Größe", "Änderungsdatum", "Status / XMP"]
+    ITEM_ROLE = Qt.ItemDataRole.UserRole + 1
+
+    def __init__(self, pane: "TransferPaneWidget", parent=None):
+        super().__init__(parent)
+        self.pane = pane
+        self.items: List[TransferItem] = []
+        self._path_to_row: Dict[str, int] = {}
+        self._all_checked_hdr: bool = False
+
+    def set_items(self, items: List[TransferItem]):
+        self.beginResetModel()
+        self.items = list(items)
+        self._path_to_row = {str(it.path): idx for idx, it in enumerate(self.items)}
+        self.endResetModel()
+
+    def set_all_checked_header(self, checked: bool):
+        if self._all_checked_hdr != checked:
+            self._all_checked_hdr = checked
+            self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 0)
+
+    def refresh_all(self):
+        if self.items:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self.items) - 1, 5))
+
+    def refresh_check_states(self):
+        if self.items:
+            self.dataChanged.emit(
+                self.index(0, 0),
+                self.index(len(self.items) - 1, 0),
+                [Qt.ItemDataRole.CheckStateRole],
+            )
+
+    def notify_thumbnail_updated(self, path_str: str):
+        row = self._path_to_row.get(path_str)
+        if row is not None and 0 <= row < len(self.items):
+            idx = self.index(row, 0)
+            self.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DecorationRole])
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self.items)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 6
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole and 0 <= section < len(self.HEADERS):
+                if section == 0:
+                    return "☑" if self._all_checked_hdr else "☐"
+                return self.HEADERS[section]
+            if role == Qt.ItemDataRole.ToolTipRole and section == 0:
+                return "Alle sichtbaren Dateien auswählen / abwählen"
+        return None
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        base = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        if index.column() == 0:
+            base |= Qt.ItemFlag.ItemIsUserCheckable
+        return base
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        row = index.row()
+        if row < 0 or row >= len(self.items):
+            return None
+        it = self.items[row]
+        col = index.column()
+
+        if role == Qt.ItemDataRole.UserRole:
+            return str(it.path)
+        if role == self.ITEM_ROLE:
+            return it
+        if role == Qt.ItemDataRole.CheckStateRole and col == 0:
+            return Qt.CheckState.Checked if str(it.path) in self.pane._checked_paths else Qt.CheckState.Unchecked
+        if role == Qt.ItemDataRole.DisplayRole:
+            if col == 0:
+                return ""
+            if col == 1:
+                return it.name
+            if col == 2:
+                return "RAW" if it.is_raw else ("JPEG" if it.is_jpeg else ("Video" if it.is_video else it.extension))
+            if col == 3:
+                return format_size(it.size)
+            if col == 4:
+                return datetime.fromtimestamp(it.mtime).strftime("%d.%m.%Y %H:%M") if it.mtime else "-"
+            if col == 5:
+                parts = []
+                if it.rating > 0:
+                    parts.append("★" * it.rating)
+                if it.color_label:
+                    c_emoji = AppConfig.get_color_label_emoji(it.color_label)
+                    c_disp = self.pane.config.get_color_label_display(it.color_label)
+                    parts.append(f"{c_emoji} {c_disp}".strip())
+                if it.has_xmp:
+                    parts.append("[XMP/Bearb.]")
+                return " ".join(parts) if parts else "SOOC"
+        return None
+
+    def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if index.isValid() and index.column() == 0 and role == Qt.ItemDataRole.CheckStateRole:
+            state = value if isinstance(value, Qt.CheckState) else Qt.CheckState(int(value))
+            self.pane._on_source_check_toggled(index.row(), state)
+            return True
+        return False
+
+
+class TransferFilterProxyModel(QSortFilterProxyModel):
+    """Zero-allocation filter and sort proxy for TransferItemModel."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._query: str = ""
+        self._type_idx: int = 0
+        self._status_key: str = "all"
+        self._sel_ratings: Set[int] = set()
+        self._sel_colors: Set[str] = set()
+        self._sort_key: str = "name"
+
+    def set_filter_params(self, query: str, type_idx: int, status_key: str, sel_ratings: Set[int], sel_colors: Set[str]):
+        self._query = query
+        self._type_idx = type_idx
+        self._status_key = status_key
+        self._sel_ratings = set(sel_ratings)
+        self._sel_colors = set(sel_colors)
+        self.invalidateFilter()
+
+    def set_sort_params(self, sort_key: str, descending: bool):
+        self._sort_key = sort_key
+        order = Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder
+        self.sort(0, order)
+
+    def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex) -> bool:
+        src = self.sourceModel()
+        if src is None:
+            return True
+        it: Optional[TransferItem] = src.index(source_row, 0, source_parent).data(TransferItemModel.ITEM_ROLE)
+        if it is None:
+            return False
+
+        if self._query and self._query not in it.name.lower():
+            return False
+
+        t = self._type_idx
+        if t == 1 and not it.is_raw:
+            return False
+        if t == 2 and not it.is_jpeg:
+            return False
+        if t == 3 and not (it.is_raw or it.is_jpeg):
+            return False
+        if t == 4 and not it.is_video:
+            return False
+        if t == 5 and not it.has_xmp:
+            return False
+
+        sk = self._status_key
+        if sk == "edited" and not (it.has_xmp or it.workflow_status == "EDITED"):
+            return False
+        if sk == "sooc" and (it.has_xmp or it.workflow_status == "EDITED"):
+            return False
+        if sk.startswith("rating:"):
+            if it.rating < int(sk.split(":", 1)[1]):
+                return False
+        elif sk.startswith("color:"):
+            if it.color_label != sk.split(":", 1)[1]:
+                return False
+
+        if self._sel_ratings and it.rating not in self._sel_ratings:
+            return False
+        if self._sel_colors and it.color_label not in self._sel_colors:
+            return False
+        return True
+
+    def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
+        l_it: Optional[TransferItem] = left.data(TransferItemModel.ITEM_ROLE)
+        r_it: Optional[TransferItem] = right.data(TransferItemModel.ITEM_ROLE)
+        if l_it is None or r_it is None:
+            return False
+        sk = self._sort_key
+        if sk == "mtime":
+            return (l_it.mtime, l_it.name.lower()) < (r_it.mtime, r_it.name.lower())
+        if sk == "size":
+            return (l_it.size, l_it.name.lower()) < (r_it.size, r_it.name.lower())
+        if sk == "type":
+            return (l_it.extension.lower(), l_it.name.lower()) < (r_it.extension.lower(), r_it.name.lower())
+        if sk == "rating":
+            return (l_it.rating, 1 if l_it.has_xmp else 0, l_it.name.lower()) < (r_it.rating, 1 if r_it.has_xmp else 0, r_it.name.lower())
+        return l_it.name.lower() < r_it.name.lower()
+
+
+class TransferGridProxyModel(QIdentityProxyModel):
+    """Presents filtered TransferFilterProxyModel rows as checkable icon tiles for QListView."""
+
+    def __init__(self, pane: "TransferPaneWidget", parent=None):
+        super().__init__(parent)
+        self.pane = pane
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable
+
+    def data(self, proxyIndex: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not proxyIndex.isValid():
+            return None
+        src_idx = self.mapToSource(proxyIndex)
+        it: Optional[TransferItem] = src_idx.data(TransferItemModel.ITEM_ROLE)
+        if it is None:
+            return None
+
+        if role == Qt.ItemDataRole.DisplayRole:
+            stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
+            c_emoji = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
+            c_part = f" {c_emoji}" if c_emoji else ""
+            return f"{it.name}\n{stars_str}{c_part} • {format_size(it.size)}"
+        if role == Qt.ItemDataRole.ToolTipRole:
+            stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
+            c_emoji = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
+            c_tip = f"\nFarbe: {c_emoji} {self.pane.config.get_color_label_display(it.color_label)}" if it.color_label else ""
+            return f"{it.name}\nBewertung: {stars_str} ({it.rating}/5){c_tip}\nGröße: {format_size(it.size)}"
+        if role == Qt.ItemDataRole.DecorationRole:
+            p_str = str(it.path)
+            pix = self.pane._thumb_cache.get(p_str)
+            if pix is not None:
+                icon_dim = max(80, self.pane.list_grid.iconSize().width())
+                return self.pane._get_boxed_icon(p_str, pix, icon_dim, self.pane._get_dpr())
+            return self.pane._get_placeholder_icon()
+        if role == Qt.ItemDataRole.SizeHintRole:
+            return self.pane.list_grid.gridSize()
+        return super().data(proxyIndex, role)
+
+    def setData(self, proxyIndex: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if proxyIndex.isValid() and role == Qt.ItemDataRole.CheckStateRole:
+            src_idx = self.mapToSource(proxyIndex)
+            src = self.sourceModel()
+            if src is not None:
+                return src.setData(src_idx.siblingAtColumn(0), value, role)
+        return super().setData(proxyIndex, value, role)
+
+
 class TransferPaneWidget(QWidget):
     """File browser pane with hierarchical directory tree, filtering, view modes, and selection tools."""
 
@@ -305,16 +554,12 @@ class TransferPaneWidget(QWidget):
         self.is_source = is_source
         self.config = config
         self.current_folder: Optional[Path] = None
-        self.all_items: List[TransferItem] = []
-        self.filtered_items: List[TransferItem] = []
         self._checked_paths: Set[str] = set()
         self._last_checked_row: Optional[int] = None
         self._thumb_cache: Dict[str, QPixmap] = {}
         self._thumb_cache_req_dim: Dict[str, int] = {}
         self._boxed_icon_cache: Dict[Tuple[str, int, float], QIcon] = {}
         self._pending_thumb_paths: Set[str] = set()
-        self._table_dirty: bool = False
-        self._grid_dirty: bool = False
         self._search_debounce_timer = QTimer(self)
         self._search_debounce_timer.setSingleShot(True)
         self._search_debounce_timer.setInterval(80)
@@ -323,6 +568,12 @@ class TransferPaneWidget(QWidget):
         self._last_files_width: int = 420
         self._show_files: bool = True
 
+        self.source_model = TransferItemModel(self, self)
+        self.proxy_model = TransferFilterProxyModel(self)
+        self.proxy_model.setSourceModel(self.source_model)
+        self.grid_proxy_model = TransferGridProxyModel(self, self)
+        self.grid_proxy_model.setSourceModel(self.proxy_model)
+
         self._thumb_signals = ThumbnailSignals()
         self._thumb_signals.thumbnail_ready.connect(self._on_thumbnail_ready)
         self._refresh_gen: int = 0
@@ -330,6 +581,30 @@ class TransferPaneWidget(QWidget):
         self._xmp_signals.xmp_ready.connect(self._on_xmp_loaded)
 
         self._init_ui()
+
+    @property
+    def all_items(self) -> List[TransferItem]:
+        return self.source_model.items
+
+    @all_items.setter
+    def all_items(self, items: List[TransferItem]):
+        self.source_model.set_items(items)
+
+    @property
+    def filtered_items(self) -> List[TransferItem]:
+        rows = self.proxy_model.rowCount()
+        res: List[TransferItem] = []
+        for r in range(rows):
+            it = self.proxy_model.index(r, 0).data(TransferItemModel.ITEM_ROLE)
+            if it is not None:
+                res.append(it)
+        return res
+
+    @filtered_items.setter
+    def filtered_items(self, items: List[TransferItem]):
+        # Kept for backwards compatibility; proxy_model computes filtered_items dynamically.
+        if not self.source_model.items and items:
+            self.source_model.set_items(items)
 
     def _init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -650,14 +925,10 @@ class TransferPaneWidget(QWidget):
         # Stacked Views (List View vs Thumbnail Grid)
         self.view_stack = QStackedWidget()
 
-        # Page 0: Detailed Table View
-        self.table_view = QTableWidget()
+        # Page 0: Detailed Table View (Model/Proxy backed)
+        self.table_view = QTableView()
+        self.table_view.setModel(self.proxy_model)
         self.table_view.setHorizontalHeader(PairedHeaderView(Qt.Orientation.Horizontal, self.table_view))
-        self.table_view.setColumnCount(6)
-        self.table_view.setHorizontalHeaderLabels(["☐", "Dateiname", "Typ", "Größe", "Änderungsdatum", "Status / XMP"])
-        hdr_chk = self.table_view.horizontalHeaderItem(0)
-        if hdr_chk:
-            hdr_chk.setToolTip("Alle sichtbaren Dateien auswählen / abwählen")
         self.table_view.verticalHeader().setVisible(False)
         self.table_view.setShowGrid(False)
         h_table = self.table_view.horizontalHeader()
@@ -677,24 +948,25 @@ class TransferPaneWidget(QWidget):
         h_table.sectionMoved.connect(self._on_table_section_moved)
         self._apply_table_columns_config()
         self.table_view.setAlternatingRowColors(True)
-        self.table_view.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.table_view.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
-        self.table_view.itemChanged.connect(self._on_table_item_changed)
-        self.table_view.itemSelectionChanged.connect(self._on_table_selection_changed)
-        self.table_view.itemDoubleClicked.connect(self._on_table_item_double_clicked)
+        self.table_view.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.table_view.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+        if self.table_view.selectionModel():
+            self.table_view.selectionModel().selectionChanged.connect(self._on_table_selection_changed)
+        self.table_view.doubleClicked.connect(self._on_table_item_double_clicked)
         self.view_stack.addWidget(self.table_view)
 
-        # Page 1: Thumbnail Grid (Icon Mode QListWidget)
-        self.list_grid = QListWidget()
-        self.list_grid.setViewMode(QListWidget.ViewMode.IconMode)
-        self.list_grid.setResizeMode(QListWidget.ResizeMode.Adjust)
-        self.list_grid.setMovement(QListWidget.Movement.Static)
+        # Page 1: Thumbnail Grid (Icon Mode QListView backed by GridProxyModel)
+        self.list_grid = QListView()
+        self.list_grid.setModel(self.grid_proxy_model)
+        self.list_grid.setViewMode(QListView.ViewMode.IconMode)
+        self.list_grid.setResizeMode(QListView.ResizeMode.Adjust)
+        self.list_grid.setMovement(QListView.Movement.Static)
         self.list_grid.setUniformItemSizes(True)
         self.list_grid.setSpacing(8)
-        self.list_grid.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.list_grid.itemChanged.connect(self._on_grid_item_changed)
-        self.list_grid.itemSelectionChanged.connect(self._on_grid_selection_changed)
-        self.list_grid.itemDoubleClicked.connect(self._on_grid_item_double_clicked)
+        self.list_grid.setSelectionMode(QListView.SelectionMode.ExtendedSelection)
+        if self.list_grid.selectionModel():
+            self.list_grid.selectionModel().selectionChanged.connect(self._on_grid_selection_changed)
+        self.list_grid.doubleClicked.connect(self._on_grid_item_double_clicked)
         self._update_grid_item_size(140)
         self.view_stack.addWidget(self.list_grid)
 
@@ -879,7 +1151,7 @@ class TransferPaneWidget(QWidget):
         h = self.table_view.horizontalHeader()
         col_by_idx = {idx: (key, lbl) for idx, key, lbl in self.TABLE_COLUMNS}
         state: List[Dict[str, object]] = []
-        for vis_i in range(1, self.table_view.columnCount()):
+        for vis_i in range(1, self.table_view.model().columnCount()):
             log_i = h.logicalIndex(vis_i)
             if log_i in col_by_idx:
                 key, lbl = col_by_idx[log_i]
@@ -1215,8 +1487,7 @@ class TransferPaneWidget(QWidget):
             return
 
         if not self._show_files and not force_scan:
-            self.filtered_items.clear()
-            self._populate_views()
+            self.source_model.set_items([])
             self._update_selection_counter()
             return
 
@@ -1242,13 +1513,15 @@ class TransferPaneWidget(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Lesefehler", f"Konnte Ordner nicht lesen: {e}")
 
+        new_items: List[TransferItem] = []
         xmp_paths: List[Path] = []
         for p, st in media_entries:
             item = TransferItem.from_path(p, stat_result=st, known_names=known_names, read_xmp=False)
-            self.all_items.append(item)
+            new_items.append(item)
             if item.has_xmp:
                 xmp_paths.append(p)
 
+        self.source_model.set_items(new_items)
         self.apply_filter()
         perf_tracker.record(
             "transfer.refresh_folder",
@@ -1274,6 +1547,7 @@ class TransferPaneWidget(QWidget):
                     it.color_label = color_label
                     changed = True
         if changed:
+            self.source_model.refresh_all()
             self.apply_filter()
 
     def _sync_filter_toggle_icons(self):
@@ -1323,56 +1597,20 @@ class TransferPaneWidget(QWidget):
         return sorted(items, key=key_fn, reverse=descending)
 
     def apply_filter(self):
-        """Applies format, status, text search filters, and active sort order."""
+        """Applies format, status, text search, star, color filters, and sort order via proxy model."""
         query = self.edit_search.text().strip().lower()
         type_idx = self.combo_type.currentIndex()
         status_key = str(self.combo_status.currentData() or "all")
         sel_ratings = {r for r, btn in self.rating_buttons.items() if btn.isChecked()} if hasattr(self, "rating_buttons") else set()
         sel_colors = {c for c, btn in self.color_buttons.items() if btn.isChecked()} if hasattr(self, "color_buttons") else set()
+        sort_key = self.combo_sort.currentData() or "name"
+        descending = self.btn_sort_dir.isChecked()
 
-        filtered: List[TransferItem] = []
-        for it in self.all_items:
-            # Text search
-            if query and query not in it.name.lower():
-                continue
-
-            # Type filter
-            if type_idx == 1 and not it.is_raw:  # Nur RAW
-                continue
-            elif type_idx == 2 and not it.is_jpeg:  # Nur JPG
-                continue
-            elif type_idx == 3 and not (it.is_raw or it.is_jpeg):  # RAW + JPG
-                continue
-            elif type_idx == 4 and not it.is_video:  # Nur Videos
-                continue
-            elif type_idx == 5 and not it.has_xmp:  # Mit XMP / Bearbeitung
-                continue
-
-            # Status / Rating filter
-            if status_key == "edited" and not (it.has_xmp or it.workflow_status == "EDITED"):
-                continue
-            elif status_key == "sooc" and (it.has_xmp or it.workflow_status == "EDITED"):
-                continue
-            elif status_key.startswith("rating:"):
-                min_stars = int(status_key.split(":", 1)[1])
-                if it.rating < min_stars:
-                    continue
-            elif status_key.startswith("color:"):
-                target_color = status_key.split(":", 1)[1]
-                if it.color_label != target_color:
-                    continue
-
-            # Independent multi-criteria star & color circle filters (combined with AND)
-            if sel_ratings and it.rating not in sel_ratings:
-                continue
-            if sel_colors and it.color_label not in sel_colors:
-                continue
-
-            filtered.append(it)
-
-        self.filtered_items = self._sort_items(filtered)
-        self._populate_views()
+        self.proxy_model.set_filter_params(query, type_idx, status_key, sel_ratings, sel_colors)
+        self.proxy_model.set_sort_params(sort_key, descending)
         self._update_selection_counter()
+        if self.view_stack.currentIndex() == 1:
+            self._request_visible_thumbnails()
 
     def _flush_search_filter(self):
         self._search_debounce_timer.stop()
@@ -1419,8 +1657,6 @@ class TransferPaneWidget(QWidget):
             self.combo_view_mode.setCurrentIndex(0)
             self.combo_view_mode.blockSignals(False)
             self.view_stack.setCurrentIndex(0)
-            if self._table_dirty:
-                self._populate_table_view()
         else:
             target_size = thumb_size or 140
             idx = self.combo_view_mode.findData(f"grid:{target_size}")
@@ -1430,11 +1666,7 @@ class TransferPaneWidget(QWidget):
             self.combo_view_mode.setCurrentIndex(idx)
             self.combo_view_mode.blockSignals(False)
             self.view_stack.setCurrentIndex(1)
-            if self._grid_dirty:
-                self._update_grid_item_size(target_size, update_items=False)
-                self._populate_grid_view()
-            else:
-                self._update_grid_item_size(target_size)
+            self._update_grid_item_size(target_size)
             self._request_visible_thumbnails()
 
     def _on_view_mode_combo_changed(self):
@@ -1442,15 +1674,9 @@ class TransferPaneWidget(QWidget):
         mode, size = self._parse_view_mode_key(self.combo_view_mode.currentData())
         if mode == "list":
             self.view_stack.setCurrentIndex(0)
-            if self._table_dirty:
-                self._populate_table_view()
         else:
             self.view_stack.setCurrentIndex(1)
-            if self._grid_dirty:
-                self._update_grid_item_size(size, update_items=False)
-                self._populate_grid_view()
-            else:
-                self._update_grid_item_size(size)
+            self._update_grid_item_size(size)
             self._request_visible_thumbnails()
 
         cfg_key = "transfer_source_view_mode" if self.is_source else "transfer_target_view_mode"
@@ -1494,114 +1720,18 @@ class TransferPaneWidget(QWidget):
         self._boxed_icon_cache[key] = icon
         return icon
 
-    def _update_grid_item_size(self, thumb_size: int, update_items: bool = True):
+    def _update_grid_item_size(self, thumb_size: int):
         self.list_grid.setIconSize(QSize(thumb_size, thumb_size))
         tile_sz = QSize(thumb_size + 24, thumb_size + 48)
         self.list_grid.setGridSize(tile_sz)
-        if not update_items:
-            return
-        dpr = self._get_dpr()
-        self.list_grid.setUpdatesEnabled(False)
-        try:
-            for i in range(self.list_grid.count()):
-                item = self.list_grid.item(i)
-                if item is not None:
-                    item.setSizeHint(tile_sz)
-                    p_str = item.data(Qt.ItemDataRole.UserRole)
-                    if p_str and p_str in self._thumb_cache:
-                        item.setIcon(self._get_boxed_icon(p_str, self._thumb_cache[p_str], thumb_size, dpr))
-        finally:
-            self.list_grid.setUpdatesEnabled(True)
-
-    def _populate_table_view(self):
-        """Populates QTableWidget with current filtered items."""
-        self.table_view.setUpdatesEnabled(False)
-        self.table_view.blockSignals(True)
-        try:
-            self.table_view.setRowCount(len(self.filtered_items))
-            for row, it in enumerate(self.filtered_items):
-                is_checked = str(it.path) in self._checked_paths
-
-                chk_item = QTableWidgetItem()
-                chk_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                chk_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
-                chk_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
-                self.table_view.setItem(row, 0, chk_item)
-
-                name_item = QTableWidgetItem(it.name)
-                name_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
-                self.table_view.setItem(row, 1, name_item)
-
-                typ_str = "RAW" if it.is_raw else ("JPEG" if it.is_jpeg else ("Video" if it.is_video else it.extension))
-                self.table_view.setItem(row, 2, QTableWidgetItem(typ_str))
-
-                self.table_view.setItem(row, 3, QTableWidgetItem(format_size(it.size)))
-
-                dt_str = datetime.fromtimestamp(it.mtime).strftime("%d.%m.%Y %H:%M") if it.mtime else "-"
-                self.table_view.setItem(row, 4, QTableWidgetItem(dt_str))
-
-                status_parts = []
-                if it.rating > 0:
-                    status_parts.append(f"{'★' * it.rating}")
-                if it.color_label:
-                    c_emoji = AppConfig.get_color_label_emoji(it.color_label)
-                    c_disp = self.config.get_color_label_display(it.color_label)
-                    status_parts.append(f"{c_emoji} {c_disp}".strip())
-                if it.has_xmp:
-                    status_parts.append("[XMP/Bearb.]")
-                status_text = " ".join(status_parts) if status_parts else "SOOC"
-                self.table_view.setItem(row, 5, QTableWidgetItem(status_text))
-        finally:
-            self.table_view.blockSignals(False)
-            self.table_view.setUpdatesEnabled(True)
-        self._table_dirty = False
-
-    def _populate_grid_view(self):
-        """Populates QListWidget grid with current filtered items using cached boxed icons."""
-        self.list_grid.setUpdatesEnabled(False)
-        self.list_grid.blockSignals(True)
-        try:
-            self.list_grid.clear()
-            default_icon = self._get_placeholder_icon()
-            icon_dim = max(80, self.list_grid.iconSize().width())
-            grid_sz = self.list_grid.gridSize()
-            dpr = self._get_dpr()
-
-            for it in self.filtered_items:
-                p_str = str(it.path)
-                is_checked = p_str in self._checked_paths
-                stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
-                c_emoji = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
-                c_part = f" {c_emoji}" if c_emoji else ""
-                grid_item = QListWidgetItem()
-                grid_item.setText(f"{it.name}\n{stars_str}{c_part} • {format_size(it.size)}")
-                c_tip = f"\nFarbe: {c_emoji} {self.config.get_color_label_display(it.color_label)}" if it.color_label else ""
-                grid_item.setToolTip(f"{it.name}\nBewertung: {stars_str} ({it.rating}/5){c_tip}\nGröße: {format_size(it.size)}")
-                grid_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                grid_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
-                grid_item.setData(Qt.ItemDataRole.UserRole, p_str)
-                grid_item.setSizeHint(grid_sz)
-
-                if p_str in self._thumb_cache:
-                    grid_item.setIcon(self._get_boxed_icon(p_str, self._thumb_cache[p_str], icon_dim, dpr))
-                else:
-                    grid_item.setIcon(default_icon)
-
-                self.list_grid.addItem(grid_item)
-        finally:
-            self.list_grid.blockSignals(False)
-            self.list_grid.setUpdatesEnabled(True)
-        self._grid_dirty = False
+        if hasattr(self, "grid_proxy_model"):
+            self.grid_proxy_model.layoutChanged.emit()
 
     def _populate_views(self):
-        """Lazily populates only the currently visible view and marks the hidden view dirty."""
-        self._table_dirty = True
-        self._grid_dirty = True
+        """Notifies model-backed views of metadata/selection changes."""
+        self.source_model.refresh_all()
         if self.view_stack.currentIndex() == 1:
-            self._populate_grid_view()
             self._request_visible_thumbnails()
-        else:
-            self._populate_table_view()
 
     def _get_placeholder_icon(self) -> QIcon:
         dim = max(80, self.list_grid.iconSize().width())
@@ -1640,56 +1770,36 @@ class TransferPaneWidget(QWidget):
         self._thumb_cache[path_str] = pixmap
         for cache_key in [k for k in self._boxed_icon_cache if k[0] == path_str]:
             del self._boxed_icon_cache[cache_key]
-        icon_dim = max(80, self.list_grid.iconSize().width())
-        boxed_icon = self._get_boxed_icon(path_str, pixmap, icon_dim, self._get_dpr())
+        self.source_model.notify_thumbnail_updated(path_str)
 
-        for idx in range(self.list_grid.count()):
-            item = self.list_grid.item(idx)
-            if item.data(Qt.ItemDataRole.UserRole) == path_str:
-                item.setIcon(boxed_icon)
-                break
+    def _on_source_check_toggled(self, source_row: int, state: Qt.CheckState):
+        """Applies check state (with Shift-range across visible proxy rows) and notifies both views."""
+        src_idx = self.source_model.index(source_row, 0)
+        proxy_idx = self.proxy_model.mapFromSource(src_idx)
+        proxy_row = proxy_idx.row() if proxy_idx.isValid() else -1
+        if proxy_row < 0:
+            return
 
-    def _apply_check_with_shift_range(self, row: int, state: Qt.CheckState, source: str):
-        """Applies check state to a single item or a Shift-selected range across both table and grid."""
         modifiers = QApplication.keyboardModifiers()
         is_shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
-        if is_shift and self._last_checked_row is not None and row >= 0:
-            start_r = min(self._last_checked_row, row)
-            end_r = max(self._last_checked_row, row)
+        if is_shift and self._last_checked_row is not None:
+            start_r = min(self._last_checked_row, proxy_row)
+            end_r = max(self._last_checked_row, proxy_row)
         else:
-            start_r = row
-            end_r = row
+            start_r = proxy_row
+            end_r = proxy_row
 
-        self.table_view.blockSignals(True)
-        self.list_grid.blockSignals(True)
-        try:
-            for r in range(start_r, end_r + 1):
-                t_item = self.table_view.item(r, 0)
-                g_item = self.list_grid.item(r)
-                path_str = (
-                    t_item.data(Qt.ItemDataRole.UserRole)
-                    if t_item is not None
-                    else (g_item.data(Qt.ItemDataRole.UserRole) if g_item is not None else None)
-                )
-                if path_str:
-                    if state == Qt.CheckState.Checked:
-                        self._checked_paths.add(path_str)
-                    else:
-                        self._checked_paths.discard(path_str)
-                if t_item is not None:
-                    t_item.setCheckState(state)
-                if g_item is not None:
-                    g_item.setCheckState(state)
-        finally:
-            self.table_view.blockSignals(False)
-            self.list_grid.blockSignals(False)
+        for r in range(start_r, end_r + 1):
+            p_str = self.proxy_model.index(r, 0).data(Qt.ItemDataRole.UserRole)
+            if p_str:
+                if state == Qt.CheckState.Checked:
+                    self._checked_paths.add(p_str)
+                else:
+                    self._checked_paths.discard(p_str)
 
-        self._last_checked_row = row
+        self._last_checked_row = proxy_row
+        self.source_model.refresh_check_states()
         self._update_selection_counter()
-
-    def _on_table_item_changed(self, item: QTableWidgetItem):
-        if item.column() == 0:
-            self._apply_check_with_shift_range(item.row(), item.checkState(), "table")
 
     def _update_responsive_toolbar(self):
         """Shows text on btn_rename when files_container is wide enough, else crisp icon-only."""
@@ -1761,24 +1871,20 @@ class TransferPaneWidget(QWidget):
         self.apply_min_width_policy()
         QTimer.singleShot(0, self.apply_min_width_policy)
 
-    def _on_grid_item_changed(self, item: QListWidgetItem):
-        row = self.list_grid.row(item)
-        self._apply_check_with_shift_range(row, item.checkState(), "grid")
-
     def _on_table_selection_changed(self):
         self.selection_changed.emit()
 
     def _on_grid_selection_changed(self):
         self.selection_changed.emit()
 
-    def _on_table_item_double_clicked(self, item: QTableWidgetItem):
-        row = item.row()
-        if 0 <= row < len(self.filtered_items):
+    def _on_table_item_double_clicked(self, index: QModelIndex):
+        row = index.row()
+        if 0 <= row < self.proxy_model.rowCount():
             self._open_fullscreen_preview(row)
 
-    def _on_grid_item_double_clicked(self, item: QListWidgetItem):
-        row = self.list_grid.row(item)
-        if 0 <= row < len(self.filtered_items):
+    def _on_grid_item_double_clicked(self, index: QModelIndex):
+        row = index.row()
+        if 0 <= row < self.proxy_model.rowCount():
             self._open_fullscreen_preview(row)
 
     def _open_fullscreen_preview(self, start_idx: int):
@@ -1828,10 +1934,10 @@ class TransferPaneWidget(QWidget):
                     r = sel[0].row()
                     if 0 <= r < len(self.filtered_items):
                         marked_items = [self.filtered_items[r]]
-            elif self.view_stack.currentIndex() == 1:
-                sel_items = self.list_grid.selectedItems()
-                if sel_items:
-                    r = self.list_grid.row(sel_items[0])
+            elif self.view_stack.currentIndex() == 1 and self.list_grid.selectionModel():
+                sel = self.list_grid.selectionModel().selectedIndexes()
+                if sel:
+                    r = sel[0].row()
                     if 0 <= r < len(self.filtered_items):
                         marked_items = [self.filtered_items[r]]
 
@@ -1858,35 +1964,17 @@ class TransferPaneWidget(QWidget):
                     self._checked_paths.add(str(new_p))
             self.refresh()
 
-    def _sync_check_to_grid(self, path_str: str, state: Qt.CheckState):
-        self.list_grid.blockSignals(True)
-        for idx in range(self.list_grid.count()):
-            item = self.list_grid.item(idx)
-            if item.data(Qt.ItemDataRole.UserRole) == path_str:
-                item.setCheckState(state)
-                break
-        self.list_grid.blockSignals(False)
-
-    def _sync_check_to_table(self, path_str: str, state: Qt.CheckState):
-        self.table_view.blockSignals(True)
-        for row in range(self.table_view.rowCount()):
-            item = self.table_view.item(row, 0)
-            if item and item.data(Qt.ItemDataRole.UserRole) == path_str:
-                item.setCheckState(state)
-                break
-        self.table_view.blockSignals(False)
-
     def select_all(self):
         """Marks all currently filtered items as checked."""
         for it in self.filtered_items:
             self._checked_paths.add(str(it.path))
-        self._populate_views()
+        self.source_model.refresh_check_states()
         self._update_selection_counter()
 
     def select_none(self):
         """Unchecks all items."""
         self._checked_paths.clear()
-        self._populate_views()
+        self.source_model.refresh_check_states()
         self._update_selection_counter()
 
     def invert_selection(self):
@@ -1897,12 +1985,13 @@ class TransferPaneWidget(QWidget):
                 self._checked_paths.discard(p)
             else:
                 self._checked_paths.add(p)
-        self._populate_views()
+        self.source_model.refresh_check_states()
         self._update_selection_counter()
 
     def _update_selection_counter(self):
-        total_cnt = len(self.filtered_items)
-        marked_items = [it for it in self.filtered_items if str(it.path) in self._checked_paths]
+        items = self.filtered_items
+        total_cnt = len(items)
+        marked_items = [it for it in items if str(it.path) in self._checked_paths]
         marked_cnt = len(marked_items)
         marked_bytes = sum(it.size for it in marked_items)
 
@@ -1910,9 +1999,7 @@ class TransferPaneWidget(QWidget):
         self.lbl_sel_count.setToolTip(f"{marked_cnt} von {total_cnt} markiert ({format_size(marked_bytes)})")
         if hasattr(self, "lbl_bottom_status"):
             self.lbl_bottom_status.setText(f"{marked_cnt} markiert von {total_cnt} Dateien ({format_size(marked_bytes)})")
-        hdr_chk = self.table_view.horizontalHeaderItem(0)
-        if hdr_chk:
-            hdr_chk.setText("☑" if (total_cnt > 0 and marked_cnt == total_cnt) else "☐")
+        self.source_model.set_all_checked_header(total_cnt > 0 and marked_cnt == total_cnt)
         self.selection_changed.emit()
 
     def get_effective_selected_paths(self) -> List[Path]:
@@ -1924,15 +2011,14 @@ class TransferPaneWidget(QWidget):
 
         # Fallback to visual selection in current view
         paths: List[Path] = []
-        if self.view_stack.currentIndex() == 0:
-            for item in self.table_view.selectedItems():
-                if item.column() == 1:
-                    p = item.data(Qt.ItemDataRole.UserRole)
-                    if p and Path(p) not in paths:
-                        paths.append(Path(p))
-        else:
-            for item in self.list_grid.selectedItems():
-                p = item.data(Qt.ItemDataRole.UserRole)
+        if self.view_stack.currentIndex() == 0 and self.table_view.selectionModel():
+            for idx in self.table_view.selectionModel().selectedRows():
+                p = idx.data(Qt.ItemDataRole.UserRole)
+                if p and Path(p) not in paths:
+                    paths.append(Path(p))
+        elif self.list_grid.selectionModel():
+            for idx in self.list_grid.selectionModel().selectedIndexes():
+                p = idx.data(Qt.ItemDataRole.UserRole)
                 if p and Path(p) not in paths:
                     paths.append(Path(p))
         return paths
