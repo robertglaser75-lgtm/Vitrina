@@ -311,7 +311,14 @@ class TransferPaneWidget(QWidget):
         self._last_checked_row: Optional[int] = None
         self._thumb_cache: Dict[str, QPixmap] = {}
         self._thumb_cache_req_dim: Dict[str, int] = {}
+        self._boxed_icon_cache: Dict[Tuple[str, int, float], QIcon] = {}
         self._pending_thumb_paths: Set[str] = set()
+        self._table_dirty: bool = False
+        self._grid_dirty: bool = False
+        self._search_debounce_timer = QTimer(self)
+        self._search_debounce_timer.setSingleShot(True)
+        self._search_debounce_timer.setInterval(80)
+        self._search_debounce_timer.timeout.connect(self.apply_filter)
         self._last_tree_width: int = 190
         self._last_files_width: int = 420
         self._show_files: bool = True
@@ -473,7 +480,8 @@ class TransferPaneWidget(QWidget):
         self.edit_search = QLineEdit()
         self.edit_search.setMinimumWidth(40)
         self.edit_search.setPlaceholderText("Dateiname filtern...")
-        self.edit_search.textChanged.connect(self.apply_filter)
+        self.edit_search.textChanged.connect(lambda _: self._search_debounce_timer.start())
+        self.edit_search.returnPressed.connect(self._flush_search_filter)
         f_row1.addWidget(self.edit_search, 1)
 
         self.combo_type = ResponsiveComboBox()
@@ -681,6 +689,7 @@ class TransferPaneWidget(QWidget):
         self.list_grid.setViewMode(QListWidget.ViewMode.IconMode)
         self.list_grid.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.list_grid.setMovement(QListWidget.Movement.Static)
+        self.list_grid.setUniformItemSizes(True)
         self.list_grid.setSpacing(8)
         self.list_grid.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self.list_grid.itemChanged.connect(self._on_grid_item_changed)
@@ -1365,10 +1374,21 @@ class TransferPaneWidget(QWidget):
         self._populate_views()
         self._update_selection_counter()
 
+    def _flush_search_filter(self):
+        self._search_debounce_timer.stop()
+        self.apply_filter()
+
     def _clear_filters(self):
+        self._search_debounce_timer.stop()
+        self.edit_search.blockSignals(True)
         self.edit_search.clear()
+        self.edit_search.blockSignals(False)
+        self.combo_type.blockSignals(True)
         self.combo_type.setCurrentIndex(0)
+        self.combo_type.blockSignals(False)
+        self.combo_status.blockSignals(True)
         self.combo_status.setCurrentIndex(0)
+        self.combo_status.blockSignals(False)
         if hasattr(self, "rating_buttons"):
             for btn in self.rating_buttons.values():
                 btn.blockSignals(True)
@@ -1381,7 +1401,7 @@ class TransferPaneWidget(QWidget):
                 btn.blockSignals(False)
         if hasattr(self, "rating_buttons") or hasattr(self, "color_buttons"):
             self._sync_filter_toggle_icons()
-            self.apply_filter()
+        self.apply_filter()
 
     @staticmethod
     def _parse_view_mode_key(key: Optional[str]) -> tuple:
@@ -1399,6 +1419,8 @@ class TransferPaneWidget(QWidget):
             self.combo_view_mode.setCurrentIndex(0)
             self.combo_view_mode.blockSignals(False)
             self.view_stack.setCurrentIndex(0)
+            if self._table_dirty:
+                self._populate_table_view()
         else:
             target_size = thumb_size or 140
             idx = self.combo_view_mode.findData(f"grid:{target_size}")
@@ -1407,8 +1429,12 @@ class TransferPaneWidget(QWidget):
             self.combo_view_mode.blockSignals(True)
             self.combo_view_mode.setCurrentIndex(idx)
             self.combo_view_mode.blockSignals(False)
-            self._update_grid_item_size(target_size)
             self.view_stack.setCurrentIndex(1)
+            if self._grid_dirty:
+                self._update_grid_item_size(target_size, update_items=False)
+                self._populate_grid_view()
+            else:
+                self._update_grid_item_size(target_size)
             self._request_visible_thumbnails()
 
     def _on_view_mode_combo_changed(self):
@@ -1416,9 +1442,15 @@ class TransferPaneWidget(QWidget):
         mode, size = self._parse_view_mode_key(self.combo_view_mode.currentData())
         if mode == "list":
             self.view_stack.setCurrentIndex(0)
+            if self._table_dirty:
+                self._populate_table_view()
         else:
-            self._update_grid_item_size(size)
             self.view_stack.setCurrentIndex(1)
+            if self._grid_dirty:
+                self._update_grid_item_size(size, update_items=False)
+                self._populate_grid_view()
+            else:
+                self._update_grid_item_size(size)
             self._request_visible_thumbnails()
 
         cfg_key = "transfer_source_view_mode" if self.is_source else "transfer_target_view_mode"
@@ -1452,92 +1484,124 @@ class TransferPaneWidget(QWidget):
         """Returns a sharp decode resolution for thumbnails, accounting for HiDPI and view upgrades."""
         return min(512, max(400, int(round(max(80, display_dim) * self._get_dpr() * 2.0))))
 
-    def _update_grid_item_size(self, thumb_size: int):
+    def _get_boxed_icon(self, path_str: str, pixmap: QPixmap, icon_dim: int, dpr: float) -> QIcon:
+        """Returns a cached uniform-box QIcon for (path_str, icon_dim, dpr) to avoid re-scaling on filter changes."""
+        key = (path_str, int(icon_dim), round(dpr, 2))
+        cached = self._boxed_icon_cache.get(key)
+        if cached is not None:
+            return cached
+        icon = fit_pixmap_in_box(pixmap, icon_dim, icon_dim, dpr=dpr)
+        self._boxed_icon_cache[key] = icon
+        return icon
+
+    def _update_grid_item_size(self, thumb_size: int, update_items: bool = True):
         self.list_grid.setIconSize(QSize(thumb_size, thumb_size))
         tile_sz = QSize(thumb_size + 24, thumb_size + 48)
         self.list_grid.setGridSize(tile_sz)
+        if not update_items:
+            return
         dpr = self._get_dpr()
-        for i in range(self.list_grid.count()):
-            item = self.list_grid.item(i)
-            if item is not None:
-                item.setSizeHint(tile_sz)
-                p_str = item.data(Qt.ItemDataRole.UserRole)
-                if p_str and p_str in self._thumb_cache:
-                    item.setIcon(fit_pixmap_in_box(self._thumb_cache[p_str], thumb_size, thumb_size, dpr=dpr))
+        self.list_grid.setUpdatesEnabled(False)
+        try:
+            for i in range(self.list_grid.count()):
+                item = self.list_grid.item(i)
+                if item is not None:
+                    item.setSizeHint(tile_sz)
+                    p_str = item.data(Qt.ItemDataRole.UserRole)
+                    if p_str and p_str in self._thumb_cache:
+                        item.setIcon(self._get_boxed_icon(p_str, self._thumb_cache[p_str], thumb_size, dpr))
+        finally:
+            self.list_grid.setUpdatesEnabled(True)
+
+    def _populate_table_view(self):
+        """Populates QTableWidget with current filtered items."""
+        self.table_view.setUpdatesEnabled(False)
+        self.table_view.blockSignals(True)
+        try:
+            self.table_view.setRowCount(len(self.filtered_items))
+            for row, it in enumerate(self.filtered_items):
+                is_checked = str(it.path) in self._checked_paths
+
+                chk_item = QTableWidgetItem()
+                chk_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                chk_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
+                chk_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
+                self.table_view.setItem(row, 0, chk_item)
+
+                name_item = QTableWidgetItem(it.name)
+                name_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
+                self.table_view.setItem(row, 1, name_item)
+
+                typ_str = "RAW" if it.is_raw else ("JPEG" if it.is_jpeg else ("Video" if it.is_video else it.extension))
+                self.table_view.setItem(row, 2, QTableWidgetItem(typ_str))
+
+                self.table_view.setItem(row, 3, QTableWidgetItem(format_size(it.size)))
+
+                dt_str = datetime.fromtimestamp(it.mtime).strftime("%d.%m.%Y %H:%M") if it.mtime else "-"
+                self.table_view.setItem(row, 4, QTableWidgetItem(dt_str))
+
+                status_parts = []
+                if it.rating > 0:
+                    status_parts.append(f"{'★' * it.rating}")
+                if it.color_label:
+                    c_emoji = AppConfig.get_color_label_emoji(it.color_label)
+                    c_disp = self.config.get_color_label_display(it.color_label)
+                    status_parts.append(f"{c_emoji} {c_disp}".strip())
+                if it.has_xmp:
+                    status_parts.append("[XMP/Bearb.]")
+                status_text = " ".join(status_parts) if status_parts else "SOOC"
+                self.table_view.setItem(row, 5, QTableWidgetItem(status_text))
+        finally:
+            self.table_view.blockSignals(False)
+            self.table_view.setUpdatesEnabled(True)
+        self._table_dirty = False
+
+    def _populate_grid_view(self):
+        """Populates QListWidget grid with current filtered items using cached boxed icons."""
+        self.list_grid.setUpdatesEnabled(False)
+        self.list_grid.blockSignals(True)
+        try:
+            self.list_grid.clear()
+            default_icon = self._get_placeholder_icon()
+            icon_dim = max(80, self.list_grid.iconSize().width())
+            grid_sz = self.list_grid.gridSize()
+            dpr = self._get_dpr()
+
+            for it in self.filtered_items:
+                p_str = str(it.path)
+                is_checked = p_str in self._checked_paths
+                stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
+                c_emoji = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
+                c_part = f" {c_emoji}" if c_emoji else ""
+                grid_item = QListWidgetItem()
+                grid_item.setText(f"{it.name}\n{stars_str}{c_part} • {format_size(it.size)}")
+                c_tip = f"\nFarbe: {c_emoji} {self.config.get_color_label_display(it.color_label)}" if it.color_label else ""
+                grid_item.setToolTip(f"{it.name}\nBewertung: {stars_str} ({it.rating}/5){c_tip}\nGröße: {format_size(it.size)}")
+                grid_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                grid_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
+                grid_item.setData(Qt.ItemDataRole.UserRole, p_str)
+                grid_item.setSizeHint(grid_sz)
+
+                if p_str in self._thumb_cache:
+                    grid_item.setIcon(self._get_boxed_icon(p_str, self._thumb_cache[p_str], icon_dim, dpr))
+                else:
+                    grid_item.setIcon(default_icon)
+
+                self.list_grid.addItem(grid_item)
+        finally:
+            self.list_grid.blockSignals(False)
+            self.list_grid.setUpdatesEnabled(True)
+        self._grid_dirty = False
 
     def _populate_views(self):
-        """Fills both QTableWidget and QListWidget with current filtered items."""
-        # 1. Populate Table View
-        self.table_view.blockSignals(True)
-        self.table_view.setRowCount(len(self.filtered_items))
-
-        for row, it in enumerate(self.filtered_items):
-            is_checked = str(it.path) in self._checked_paths
-
-            chk_item = QTableWidgetItem()
-            chk_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            chk_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
-            chk_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
-            self.table_view.setItem(row, 0, chk_item)
-
-            name_item = QTableWidgetItem(it.name)
-            name_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
-            self.table_view.setItem(row, 1, name_item)
-
-            typ_str = "RAW" if it.is_raw else ("JPEG" if it.is_jpeg else ("Video" if it.is_video else it.extension))
-            self.table_view.setItem(row, 2, QTableWidgetItem(typ_str))
-
-            self.table_view.setItem(row, 3, QTableWidgetItem(format_size(it.size)))
-
-            dt_str = datetime.fromtimestamp(it.mtime).strftime("%d.%m.%Y %H:%M") if it.mtime else "-"
-            self.table_view.setItem(row, 4, QTableWidgetItem(dt_str))
-
-            status_parts = []
-            if it.rating > 0:
-                status_parts.append(f"{'★' * it.rating}")
-            if it.color_label:
-                c_emoji = AppConfig.get_color_label_emoji(it.color_label)
-                c_disp = self.config.get_color_label_display(it.color_label)
-                status_parts.append(f"{c_emoji} {c_disp}".strip())
-            if it.has_xmp:
-                status_parts.append("[XMP/Bearb.]")
-            status_text = " ".join(status_parts) if status_parts else "SOOC"
-            self.table_view.setItem(row, 5, QTableWidgetItem(status_text))
-
-        self.table_view.blockSignals(False)
-
-        # 2. Populate Grid View
-        self.list_grid.blockSignals(True)
-        self.list_grid.clear()
-
-        default_icon = self._get_placeholder_icon()
-        for it in self.filtered_items:
-            is_checked = str(it.path) in self._checked_paths
-            stars_str = ("★" * it.rating) + ("☆" * (5 - it.rating))
-            c_emoji = AppConfig.get_color_label_emoji(it.color_label) if it.color_label else ""
-            c_part = f" {c_emoji}" if c_emoji else ""
-            grid_item = QListWidgetItem()
-            grid_item.setText(f"{it.name}\n{stars_str}{c_part} • {format_size(it.size)}")
-            c_tip = f"\nFarbe: {c_emoji} {self.config.get_color_label_display(it.color_label)}" if it.color_label else ""
-            grid_item.setToolTip(f"{it.name}\nBewertung: {stars_str} ({it.rating}/5){c_tip}\nGröße: {format_size(it.size)}")
-            grid_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            grid_item.setCheckState(Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked)
-            grid_item.setData(Qt.ItemDataRole.UserRole, str(it.path))
-
-            # Cached icon or default placeholder
-            icon_dim = max(80, self.list_grid.iconSize().width())
-            grid_item.setSizeHint(self.list_grid.gridSize())
-            if str(it.path) in self._thumb_cache:
-                grid_item.setIcon(fit_pixmap_in_box(self._thumb_cache[str(it.path)], icon_dim, icon_dim, dpr=self._get_dpr()))
-            else:
-                grid_item.setIcon(default_icon)
-
-            self.list_grid.addItem(grid_item)
-
-        self.list_grid.blockSignals(False)
-
+        """Lazily populates only the currently visible view and marks the hidden view dirty."""
+        self._table_dirty = True
+        self._grid_dirty = True
         if self.view_stack.currentIndex() == 1:
+            self._populate_grid_view()
             self._request_visible_thumbnails()
+        else:
+            self._populate_table_view()
 
     def _get_placeholder_icon(self) -> QIcon:
         dim = max(80, self.list_grid.iconSize().width())
@@ -1574,8 +1638,10 @@ class TransferPaneWidget(QWidget):
         self._pending_thumb_paths.discard(path_str)
         pixmap = QPixmap.fromImage(qimage)
         self._thumb_cache[path_str] = pixmap
+        for cache_key in [k for k in self._boxed_icon_cache if k[0] == path_str]:
+            del self._boxed_icon_cache[cache_key]
         icon_dim = max(80, self.list_grid.iconSize().width())
-        boxed_icon = fit_pixmap_in_box(pixmap, icon_dim, icon_dim, dpr=self._get_dpr())
+        boxed_icon = self._get_boxed_icon(path_str, pixmap, icon_dim, self._get_dpr())
 
         for idx in range(self.list_grid.count()):
             item = self.list_grid.item(idx)

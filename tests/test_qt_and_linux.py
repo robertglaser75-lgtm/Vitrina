@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.42.1")
+        self.assertEqual(__version__, "0.42.2")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -1806,6 +1806,9 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             self.assertEqual(len(pane._checked_paths), 3)
             for r in (1, 2, 3):
                 self.assertEqual(pane.table_view.item(r, 0).checkState(), Qt.CheckState.Checked)
+            # Switching to grid lazily syncs check states from _checked_paths
+            pane.set_view_mode("grid", 140)
+            for r in (1, 2, 3):
                 self.assertEqual(pane.list_grid.item(r).checkState(), Qt.CheckState.Checked)
 
             # 3. Verify thumbnail requests are not capped at 150
@@ -1926,6 +1929,7 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 TransferItem(Path(tmpdir) / "c.jpg", "c.jpg", ".jpg", 100, 0.0, False, True, False, True, rating=4),
                 TransferItem(Path(tmpdir) / "d.jpg", "d.jpg", ".jpg", 100, 0.0, False, True, False, True, rating=5),
             ]
+            pane.set_view_mode("grid", 140)
             pane.apply_filter()
 
             # All 4 visible and grid items show star rating
@@ -2986,6 +2990,43 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         self.assertEqual([it.name for it in pane.filtered_items], ["zero.jpg"])
         pane.close()
 
+    def test_transfer_filter_switch_caches_boxed_icons_and_skips_hidden_view(self):
+        from unittest.mock import patch
+        from PySide6.QtGui import QPixmap
+        from gui_qt.views.transfer_tab import TransferItem, TransferPaneWidget
+
+        cfg = AppConfig()
+        pane = TransferPaneWidget(title="Quelle", is_source=True, config=cfg)
+        self.assertTrue(pane.list_grid.uniformItemSizes())
+
+        p1 = Path("a_blue.jpg")
+        p2 = Path("b_green.jpg")
+        pane.all_items = [
+            TransferItem(p1, p1.name, ".jpg", 10, 0.0, False, True, False, True, rating=4, color_label="Blue"),
+            TransferItem(p2, p2.name, ".jpg", 10, 0.0, False, True, False, True, rating=2, color_label="Green"),
+        ]
+        pane._thumb_cache[str(p1)] = QPixmap(400, 400)
+        pane._thumb_cache_req_dim[str(p1)] = 400
+        pane._thumb_cache[str(p2)] = QPixmap(400, 400)
+        pane._thumb_cache_req_dim[str(p2)] = 400
+
+        # In List mode, filtering only populates table_view and marks grid dirty
+        pane.set_view_mode("list")
+        pane.apply_filter()
+        self.assertFalse(pane._table_dirty)
+        self.assertTrue(pane._grid_dirty)
+        self.assertEqual(pane.table_view.rowCount(), 2)
+
+        # In Grid mode, fit_pixmap_in_box is cached across repeated filter toggles
+        with patch("gui_qt.views.transfer_tab.fit_pixmap_in_box", wraps=__import__("gui_qt.styles.icons", fromlist=["fit_pixmap_in_box"]).fit_pixmap_in_box) as mock_box:
+            pane.set_view_mode("grid", 140)
+            first_calls = mock_box.call_count
+            self.assertEqual(first_calls, 2)
+            pane.color_buttons["Blue"].click()
+            pane.color_buttons["Blue"].click()
+            self.assertEqual(mock_box.call_count, first_calls)
+        pane.close()
+
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch
         from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
@@ -3716,9 +3757,11 @@ class TestKeyNavigationAndImageSwitching(unittest.TestCase):
 
             # Test search filter
             pane.edit_search.setText("pic1")
+            pane.edit_search.returnPressed.emit()
             self.assertEqual(len(pane.filtered_items), 1)
             self.assertEqual(pane.filtered_items[0].name, "pic1.jpg")
             pane.edit_search.clear()
+            pane.edit_search.returnPressed.emit()
 
             # Test RAW filter
             pane.combo_type.setCurrentIndex(1)  # Nur RAW

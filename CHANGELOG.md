@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.42.2] - 2026-12-11
+
+### Optimiert
+- **Schneller Filterwechsel im Tab *Sichern & Archivieren* (`transfer_tab.py`):**
+  - Fertig skalierte `QIcon`s werden in `_boxed_icon_cache` pro `(Pfad, Größe, DPR)` zwischengespeichert, sodass beim Filtern kein wiederholtes `SmoothTransformation`-Rescaling im GUI-Thread stattfindet.
+  - `_populate_views()` befüllt nur noch die aktuell sichtbare Ansicht (`table_view` oder `list_grid`) innerhalb von `setUpdatesEnabled(False)` und zieht die ausgeblendete Ansicht erst beim Umschalten nach.
+  - `list_grid.setUniformItemSizes(True)` aktiviert und Textsuche (`edit_search`) mit `80 ms` Debounce entprellt.
+
 ## [0.42.1] - 2026-12-11
 
 ### Geändert
