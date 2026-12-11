@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.42.0] - 2026-12-11
+
+### Geändert
+- **Visuelle Mehrfach-Toggle-Filter im Sichten-Tab (`culling_filter.py`, `icons.py`, QSS):**
+  - **Sterne-Filter:** 6 anklickbare Stern-Buttons (`0★` durchgestrichen + `1★` bis `5★`), die beim Anklicken von ungefüllt auf gefüllt wechseln und beliebig kombinierbar sind (z. B. nur `0★`, nur `1★` oder `0★` + `1★`).
+  - **Farbmarkierungen:** Ungefüllte Farbkreise für alle Farben (Rot, Grün, Blau, Gelb, Lila), die beim Anklicken voll ausgefüllt werden und ebenfalls einzeln oder kombiniert gewählt werden können.
+  - **Bearbeitet-Status:** Zwei Symbol-Buttons (*Unbearbeitet* und *Bearbeitet*, standardmäßig beide ausgewählt/gefüllt), die die doppelten Workflow-/Export-Dropdowns ersetzen.
+
 ## [0.41.0] - 2026-12-11
 
 ### Hinzugefügt

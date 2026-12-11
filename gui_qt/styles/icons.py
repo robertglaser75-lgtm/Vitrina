@@ -1175,6 +1175,99 @@ def get_star_icon(filled: bool = True, color: Optional[str] = None, size: int = 
     return _make_icon(_draw, size)
 
 
+def get_no_star_icon(filled: bool = False, color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Renders a crossed-out star icon representing unrated (0-star) photos."""
+    c = color or get_icon_color("muted")
+
+    def _draw(p: QPainter, s: int) -> None:
+        cx, cy = s / 2.0, s / 2.0
+        r_outer = s * 0.38
+        r_inner = s * 0.17
+        star = QPainterPath()
+        for i in range(10):
+            r = r_outer if i % 2 == 0 else r_inner
+            ang = (i * 36 - 90) * math.pi / 180.0
+            pt = QPointF(cx + r * math.cos(ang), cy + r * math.sin(ang))
+            if i == 0:
+                star.moveTo(pt)
+            else:
+                star.lineTo(pt)
+        star.closeSubpath()
+
+        if filled:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.fillPath(star, QBrush(QColor(c)))
+        else:
+            p.setPen(_make_pen(c, s))
+            p.drawPath(star)
+
+        slash_pen = _make_pen("#ef4444" if filled else c, s, 1.5)
+        p.setPen(slash_pen)
+        p.drawLine(QPointF(s * 0.18, s * 0.82), QPointF(s * 0.82, s * 0.18))
+
+    return _make_icon(_draw, size)
+
+
+def get_color_circle_icon(color_hex: str, filled: bool = False, size: int = 16) -> QIcon:
+    """Renders an unfilled ring or solid filled circle in the given color."""
+    def _draw(p: QPainter, s: int) -> None:
+        r = s * 0.34
+        center = QPointF(s / 2.0, s / 2.0)
+        if filled:
+            p.setPen(_make_pen("#f8fafc", s, 0.9))
+            p.setBrush(QBrush(QColor(color_hex)))
+            p.drawEllipse(center, r, r)
+        else:
+            p.setPen(_make_pen(color_hex, s, 1.4))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(center, r, r)
+
+    return _make_icon(_draw, size)
+
+
+def get_edit_status_icon(edited: bool, selected: bool = True, size: int = 16) -> QIcon:
+    """Renders filled (selected) or outline (unselected) icon for edited vs. unedited (SOOC) status."""
+    c = "#10b981" if edited else "#38bdf8"
+
+    def _draw(p: QPainter, s: int) -> None:
+        if edited:
+            # Checkmark-in-circle / edited badge
+            rect = QRectF(s * 0.16, s * 0.16, s * 0.68, s * 0.68)
+            if selected:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(QColor(c)))
+                p.drawEllipse(rect)
+                p.setPen(_make_pen("#ffffff", s, 1.4))
+            else:
+                p.setPen(_make_pen(c, s, 1.2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(rect)
+            p.drawPolyline([
+                QPointF(s * 0.32, s * 0.52),
+                QPointF(s * 0.45, s * 0.65),
+                QPointF(s * 0.68, s * 0.37),
+            ])
+        else:
+            # Camera / SOOC (unedited) badge
+            body = QRectF(s * 0.14, s * 0.28, s * 0.72, s * 0.52)
+            if selected:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(QColor(c)))
+                p.drawRoundedRect(body, 2.0, 2.0)
+                p.drawRoundedRect(QRectF(s * 0.34, s * 0.18, s * 0.32, s * 0.12), 1.0, 1.0)
+                p.setPen(_make_pen("#0f172a", s, 1.2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(QPointF(s * 0.50, s * 0.54), s * 0.14, s * 0.14)
+            else:
+                p.setPen(_make_pen(c, s, 1.2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(body, 2.0, 2.0)
+                p.drawRoundedRect(QRectF(s * 0.34, s * 0.18, s * 0.32, s * 0.12), 1.0, 1.0)
+                p.drawEllipse(QPointF(s * 0.50, s * 0.54), s * 0.14, s * 0.14)
+
+    return _make_icon(_draw, size)
+
+
 def get_project_icon(color: Optional[str] = None, size: int = 16) -> QIcon:
     """Photo album / project collection icon (distinct from plain folder icon)."""
     c = color or get_icon_color("accent")

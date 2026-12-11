@@ -1215,6 +1215,25 @@ QPushButton#cullingWfBtn:hover {
     color: #0284c7;
 }
 
+QPushButton#cullingFilterToggleBtn {
+    background-color: #ffffff;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 3px 5px;
+    font-size: 11px;
+}
+QPushButton#cullingFilterToggleBtn:hover {
+    background-color: #f1f5f9;
+    border-color: #0284c7;
+}
+QPushButton#cullingFilterToggleBtn:checked {
+    background-color: #e0f2fe;
+    color: #0f172a;
+    border: 1px solid #0284c7;
+    font-weight: 600;
+}
+
 QPushButton#cullingDarktableBtn {
     background-color: #fdf2f8;
     color: #9d174d;

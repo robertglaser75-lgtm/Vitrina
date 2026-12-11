@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.41.0")
+        self.assertEqual(__version__, "0.42.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2881,18 +2881,17 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             # Re-assign Green and verify CullingFilterWidget displays meaning & filters correctly
             ct.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_7, Qt.KeyboardModifier.NoModifier))
             fw = ct.left_dock.filter_view
-            idx_green = fw.cmb_color.findData("Green")
-            self.assertGreaterEqual(idx_green, 0)
-            self.assertIn("Familie", fw.cmb_color.itemText(idx_green))
-            fw.cmb_color.setCurrentIndex(idx_green)
+            self.assertIn("Green", fw.color_buttons)
+            self.assertIn("Familie", fw.color_buttons["Green"].toolTip())
+            fw.color_buttons["Green"].click()
             self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img1.jpg"])
             # Filmstrip card must still display the green color label after filtering
             lbl_info = ct.filmstrip._item_cards[0].findChild(QLabel, "lbl_card_info")
             self.assertIsNotNone(lbl_info)
             self.assertIn("🟢", lbl_info.text())
-            # Yellow and Purple remain available in filter without interfering with Red/Green/Blue
-            self.assertGreaterEqual(fw.cmb_color.findData("Yellow"), 0)
-            self.assertGreaterEqual(fw.cmb_color.findData("Purple"), 0)
+            # Yellow and Purple remain available as circle buttons without interfering with Red/Green/Blue
+            self.assertIn("Yellow", fw.color_buttons)
+            self.assertIn("Purple", fw.color_buttons)
             ct.close()
 
             # Verify TransferPaneWidget filter displays meaning & filters by color_label
@@ -2916,25 +2915,47 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         cfg = AppConfig()
         cfg.color_label_meanings = {"Red": "", "Green": "Familie", "Blue": "Druck"}
 
-        # Items covering Blue/Green with ratings 1..4
+        # Items covering 0..3 stars, Blue/Green, and edited/unedited states
         items_c = [
-            CullingItem(primary_path=Path("blue_2.jpg"), rating=2, color_label="Blue"),
-            CullingItem(primary_path=Path("blue_3.jpg"), rating=3, color_label="Blue"),
-            CullingItem(primary_path=Path("green_2.jpg"), rating=2, color_label="Green"),
-            CullingItem(primary_path=Path("green_3.jpg"), rating=3, color_label="Green"),
+            CullingItem(primary_path=Path("zero_u.jpg"), rating=0, color_label="", workflow_status="SOOC_OK"),
+            CullingItem(primary_path=Path("one_u.jpg"), rating=1, color_label="Green", workflow_status="SOOC_OK"),
+            CullingItem(primary_path=Path("blue_2.jpg"), rating=2, color_label="Blue", workflow_status="SOOC_OK"),
+            CullingItem(primary_path=Path("blue_3.jpg"), rating=3, color_label="Blue", workflow_status="EDITED"),
+            CullingItem(primary_path=Path("green_2.jpg"), rating=2, color_label="Green", workflow_status="EDITED"),
+            CullingItem(primary_path=Path("green_3.jpg"), rating=3, color_label="Green", workflow_status="SOOC_OK"),
         ]
         fw = CullingFilterWidget(config=cfg)
-        # Case 1: Blue AND > 2 stars (MIN_3)
-        fw.cmb_color.setCurrentIndex(fw.cmb_color.findData("Blue"))
-        fw.cmb_rating.setCurrentIndex(fw.cmb_rating.findData("MIN_3"))
-        crit1 = fw.get_criteria()
-        self.assertEqual([it.primary_path.name for it in items_c if crit1.matches(it)], ["blue_3.jpg"])
+        # Default: both Unbearbeitet and Bearbeitet are checked
+        self.assertTrue(fw.btn_edit_unedited.isChecked())
+        self.assertTrue(fw.btn_edit_edited.isChecked())
 
-        # Case 2: Green AND < 3 stars (LT_3)
-        fw.cmb_color.setCurrentIndex(fw.cmb_color.findData("Green"))
-        fw.cmb_rating.setCurrentIndex(fw.cmb_rating.findData("LT_3"))
-        crit2 = fw.get_criteria()
-        self.assertEqual([it.primary_path.name for it in items_c if crit2.matches(it)], ["green_2.jpg"])
+        # Star toggles: 0★ only, 1★ only, 0★ + 1★
+        fw.rating_buttons[0].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["zero_u.jpg"])
+        fw.rating_buttons[0].click()
+        fw.rating_buttons[1].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["one_u.jpg"])
+        fw.rating_buttons[0].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["zero_u.jpg", "one_u.jpg"])
+        fw.reset_filters()
+
+        # Case 1: Blue circle AND > 2 stars (3★ checked)
+        fw.color_buttons["Blue"].click()
+        fw.rating_buttons[3].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["blue_3.jpg"])
+        fw.reset_filters()
+
+        # Case 2: Green circle AND < 3 stars (0★, 1★, 2★ checked)
+        fw.color_buttons["Green"].click()
+        fw.rating_buttons[0].click()
+        fw.rating_buttons[1].click()
+        fw.rating_buttons[2].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["one_u.jpg", "green_2.jpg"])
+        fw.reset_filters()
+
+        # Edit status toggles: uncheck Unbearbeitet -> only edited shown
+        fw.btn_edit_unedited.click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["blue_3.jpg", "green_2.jpg"])
         fw.close()
 
         # Same combined multi-criteria filtering in TransferPaneWidget

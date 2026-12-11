@@ -20,9 +20,12 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig, COLOR_CATEGORIES, RATING_FILTER_OPTIONS, matches_color_filter, matches_rating_mode
+from core.config import AppConfig, COLOR_CATEGORIES, matches_color_filter, matches_rating_mode
 from gui_qt.models.culling_model import CullingItem
-from gui_qt.styles.icons import get_collapse_panel_icon, get_filter_icon, get_refresh_icon, get_search_icon
+from gui_qt.styles.icons import (
+    get_collapse_panel_icon, get_color_circle_icon, get_edit_status_icon,
+    get_filter_icon, get_no_star_icon, get_refresh_icon, get_search_icon, get_star_icon
+)
 
 
 @dataclass
@@ -41,6 +44,9 @@ class CullingFilterCriteria:
     aperture_range: str = "ALL"    # "ALL", "WIDE_OPEN", "MEDIUM", "STOPPED_DOWN"
     gps_filter: str = "ALL"        # "ALL", "WITH_GPS", "WITHOUT_GPS"
     search_text: str = ""          # Case-insensitive substring query
+    selected_ratings: Optional[Set[int]] = None      # Multi-select {0..5}; None/empty = all
+    selected_colors: Optional[Set[str]] = None       # Multi-select {'Red', 'Green', ...}; None/empty = all
+    selected_edit_states: Optional[Set[str]] = None  # {'unedited', 'edited'}; both/None = all
 
     def is_active(self) -> bool:
         """Returns True if any non-default filter is currently active."""
@@ -59,6 +65,9 @@ class CullingFilterCriteria:
             or self.aperture_range != "ALL"
             or self.gps_filter != "ALL"
             or bool(self.search_text.strip())
+            or bool(self.selected_ratings)
+            or bool(self.selected_colors)
+            or (self.selected_edit_states is not None and self.selected_edit_states != {"unedited", "edited"})
         )
 
     def matches(self, item: CullingItem) -> bool:
@@ -83,7 +92,10 @@ class CullingFilterCriteria:
             if not (has_jpeg and not has_raw):
                 return False
 
-        # 2. Rating
+        # 2. Rating (supports both multi-select toggle set and legacy rating_mode)
+        if self.selected_ratings:
+            if item.rating not in self.selected_ratings:
+                return False
         if not matches_rating_mode(item.rating, self.rating_mode):
             return False
 
@@ -97,11 +109,20 @@ class CullingFilterCriteria:
         elif self.status == "UNMARKED" and (item.is_picked or item.is_rejected):
             return False
 
-        # 4. Color Label
+        # 4. Color Label (supports both multi-select circle set and legacy color_label)
+        if self.selected_colors:
+            if item.color_label not in self.selected_colors:
+                return False
         if not matches_color_filter(item.color_label, self.color_label):
             return False
 
-        # 5. Workflow Status (Qualität passt / Zu bearbeiten / Bearbeitet)
+        # 5. Edited / Unedited Toggle Status + Legacy Workflow Status
+        if self.selected_edit_states is not None and self.selected_edit_states != {"unedited", "edited"}:
+            is_edited = (item.workflow_status == "EDITED" or item.has_darktable_edit)
+            if is_edited and "edited" not in self.selected_edit_states:
+                return False
+            if not is_edited and "unedited" not in self.selected_edit_states:
+                return False
         if self.workflow_status != "ALL":
             if item.workflow_status != self.workflow_status:
                 return False
@@ -312,12 +333,57 @@ class CullingFilterWidget(QWidget):
         lbl_tags.setStyleSheet(label_head_style)
         lt_tags.addWidget(lbl_tags)
 
-        # Rating ComboBox
-        self.cmb_rating = QComboBox()
-        for label_text, mode_key in RATING_FILTER_OPTIONS:
-            self.cmb_rating.addItem(label_text, mode_key)
-        self.cmb_rating.currentIndexChanged.connect(self._emit_change)
-        lt_tags.addWidget(self.cmb_rating)
+        # Interactive Star Toggle Row: [0★ crossed] [1★] [2★] [3★] [4★] [5★]
+        lbl_stars = QLabel("Sterne:")
+        lbl_stars.setStyleSheet("font-size: 11px; color: #cbd5e1;")
+        lt_tags.addWidget(lbl_stars)
+
+        stars_row = QHBoxLayout()
+        stars_row.setSpacing(3)
+        self.rating_buttons: Dict[int, QPushButton] = {}
+        for r_val in range(0, 6):
+            btn = QPushButton()
+            btn.setObjectName("cullingFilterToggleBtn")
+            btn.setCheckable(True)
+            btn.setChecked(False)
+            btn.setFixedSize(28, 26)
+            btn.setIconSize(QSize(16, 16))
+            btn.setToolTip("Ohne Stern (0★)" if r_val == 0 else f"{r_val} Stern" if r_val == 1 else f"{r_val} Sterne")
+            btn.toggled.connect(lambda checked, rv=r_val: self._on_rating_btn_toggled(rv, checked))
+            stars_row.addWidget(btn)
+            self.rating_buttons[r_val] = btn
+        stars_row.addStretch()
+        lt_tags.addLayout(stars_row)
+        self._sync_rating_icons()
+
+        # Interactive Color Circle Toggle Row (unfilled rings -> filled circles on click)
+        lbl_colors = QLabel("Farbkategorien:")
+        lbl_colors.setStyleSheet("font-size: 11px; color: #cbd5e1;")
+        lt_tags.addWidget(lbl_colors)
+
+        colors_row = QHBoxLayout()
+        colors_row.setSpacing(4)
+        self.color_buttons: Dict[str, QPushButton] = {}
+        self._color_hex_map: Dict[str, str] = {k: hx for k, _, _, hx, _ in COLOR_CATEGORIES}
+        self._color_hex_map.update({"Yellow": "#eab308", "Purple": "#a855f7"})
+        color_order = [(k, name, hx) for k, name, _, hx, _ in COLOR_CATEGORIES] + [
+            ("Yellow", "Gelb", "#eab308"),
+            ("Purple", "Lila", "#a855f7"),
+        ]
+        for c_key, c_name, c_hex in color_order:
+            btn = QPushButton()
+            btn.setObjectName("cullingFilterToggleBtn")
+            btn.setCheckable(True)
+            btn.setChecked(False)
+            btn.setFixedSize(28, 26)
+            btn.setIconSize(QSize(16, 16))
+            btn.setToolTip(c_name)
+            btn.toggled.connect(lambda checked, ck=c_key: self._on_color_btn_toggled(ck, checked))
+            colors_row.addWidget(btn)
+            self.color_buttons[c_key] = btn
+        colors_row.addStretch()
+        lt_tags.addLayout(colors_row)
+        self._sync_color_icons()
 
         # Status ComboBox (Picked, Rejected, Unmarked)
         self.cmb_status = QComboBox()
@@ -329,52 +395,44 @@ class CullingFilterWidget(QWidget):
         self.cmb_status.currentIndexChanged.connect(self._emit_change)
         lt_tags.addWidget(self.cmb_status)
 
-        # Color Label ComboBox
-        self.cmb_color = QComboBox()
-        self.cmb_color.addItem("Alle Farblabels", "ALL")
-        self.cmb_color.addItem("Mit Farblabel (beliebig)", "ANY")
-        self.cmb_color.addItem("🔴 Rot", "Red")
-        self.cmb_color.addItem("🟡 Gelb", "Yellow")
-        self.cmb_color.addItem("🟢 Grün", "Green")
-        self.cmb_color.addItem("🔵 Blau", "Blue")
-        self.cmb_color.addItem("🟣 Lila", "Purple")
-        self.cmb_color.addItem("Ohne Farblabel", "NONE")
-        self.cmb_color.currentIndexChanged.connect(self._emit_change)
-        lt_tags.addWidget(self.cmb_color)
-
         content_layout.addWidget(card_tags)
 
         # -------------------------------------------------------------
-        # 3. WORKFLOW-STAND (Qualität passt / Zu bearbeiten / Bearbeitet)
+        # 3. BEARBEITET-STATUS (Unbearbeitet / Bearbeitet – Standard: beide aktiv)
         # -------------------------------------------------------------
         card_wf = QFrame()
         card_wf.setObjectName("filterSectionCard")
         lt_wf = QVBoxLayout(card_wf)
         lt_wf.setContentsMargins(6, 6, 6, 6)
-        lt_wf.setSpacing(4)
+        lt_wf.setSpacing(6)
 
-        lbl_wf = QLabel("Workflow-Stand")
+        lbl_wf = QLabel("Bearbeitet-Status")
         lbl_wf.setStyleSheet(label_head_style)
         lt_wf.addWidget(lbl_wf)
 
-        self.cmb_workflow_status = QComboBox()
-        self.cmb_workflow_status.addItem("Alle Workflow-Stände", "ALL")
-        self.cmb_workflow_status.addItem("⚪ Ungeprüft", "UNCHECKED")
-        self.cmb_workflow_status.addItem("📸 Qualität passt (SOOC)", "SOOC_OK")
-        self.cmb_workflow_status.addItem("🎨 Zu bearbeiten (Darktable / Topaz)", "TO_EDIT")
-        self.cmb_workflow_status.addItem("⚙️ In Bearbeitung", "IN_PROGRESS")
-        self.cmb_workflow_status.addItem("✔ Bearbeitung fertig", "EDITED")
-        self.cmb_workflow_status.currentIndexChanged.connect(self._emit_change)
-        lt_wf.addWidget(self.cmb_workflow_status)
+        edit_row = QHBoxLayout()
+        edit_row.setSpacing(6)
 
-        self.cmb_edit_export = QComboBox()
-        self.cmb_edit_export.addItem("Alle (Darktable / Album)", "ALL")
-        self.cmb_edit_export.addItem("Mit Darktable-Bearbeitung", "DARKTABLE_YES")
-        self.cmb_edit_export.addItem("Ohne Darktable-Bearbeitung", "DARKTABLE_NO")
-        self.cmb_edit_export.addItem("Im Familienalbum exportiert", "FAMILY_YES")
-        self.cmb_edit_export.addItem("Nicht im Familienalbum", "FAMILY_NO")
-        self.cmb_edit_export.currentIndexChanged.connect(self._emit_change)
-        lt_wf.addWidget(self.cmb_edit_export)
+        self.btn_edit_unedited = QPushButton("Unbearbeitet")
+        self.btn_edit_unedited.setObjectName("cullingFilterToggleBtn")
+        self.btn_edit_unedited.setCheckable(True)
+        self.btn_edit_unedited.setChecked(True)
+        self.btn_edit_unedited.setIconSize(QSize(15, 15))
+        self.btn_edit_unedited.setToolTip("Unbearbeitete Fotos (SOOC) ein-/ausblenden")
+        self.btn_edit_unedited.toggled.connect(self._on_edit_btn_toggled)
+        edit_row.addWidget(self.btn_edit_unedited, 1)
+
+        self.btn_edit_edited = QPushButton("Bearbeitet")
+        self.btn_edit_edited.setObjectName("cullingFilterToggleBtn")
+        self.btn_edit_edited.setCheckable(True)
+        self.btn_edit_edited.setChecked(True)
+        self.btn_edit_edited.setIconSize(QSize(15, 15))
+        self.btn_edit_edited.setToolTip("Bearbeitete Fotos (Darktable / Fertig) ein-/ausblenden")
+        self.btn_edit_edited.toggled.connect(self._on_edit_btn_toggled)
+        edit_row.addWidget(self.btn_edit_edited, 1)
+
+        lt_wf.addLayout(edit_row)
+        self._sync_edit_icons()
 
         content_layout.addWidget(card_wf)
 
@@ -491,16 +549,45 @@ class CullingFilterWidget(QWidget):
         scroll.setWidget(content)
         layout.addWidget(scroll)
 
+    def _sync_rating_icons(self):
+        for r_val, btn in self.rating_buttons.items():
+            checked = btn.isChecked()
+            if r_val == 0:
+                btn.setIcon(get_no_star_icon(filled=checked, color="#cbd5e1" if checked else "#94a3b8", size=16))
+            else:
+                btn.setIcon(get_star_icon(filled=checked, color="#fbbf24", size=16))
+
+    def _sync_color_icons(self):
+        for c_key, btn in self.color_buttons.items():
+            hx = self._color_hex_map.get(c_key, "#94a3b8")
+            btn.setIcon(get_color_circle_icon(hx, filled=btn.isChecked(), size=16))
+
+    def _sync_edit_icons(self):
+        self.btn_edit_unedited.setIcon(get_edit_status_icon(False, selected=self.btn_edit_unedited.isChecked(), size=15))
+        self.btn_edit_edited.setIcon(get_edit_status_icon(True, selected=self.btn_edit_edited.isChecked(), size=15))
+
+    def _on_rating_btn_toggled(self, _r_val: int, _checked: bool):
+        self._sync_rating_icons()
+        self._emit_change()
+
+    def _on_color_btn_toggled(self, _c_key: str, _checked: bool):
+        self._sync_color_icons()
+        self._emit_change()
+
+    def _on_edit_btn_toggled(self, _checked: bool):
+        self._sync_edit_icons()
+        self._emit_change()
+
     def refresh_color_labels(self, config: Optional[AppConfig] = None):
-        """Updates Red/Green/Blue filter item labels with configured meanings."""
+        """Updates Red/Green/Blue color circle tooltips with configured meanings."""
         if config is not None:
             self._config = config
         cfg = self._config
-        for key, name, _, _, emoji in COLOR_CATEGORIES:
-            idx = self.cmb_color.findData(key)
-            if idx >= 0:
+        for key, name, _, _, _ in COLOR_CATEGORIES:
+            btn = self.color_buttons.get(key) if hasattr(self, "color_buttons") else None
+            if btn is not None:
                 display = cfg.get_color_label_display(key) if cfg else name
-                self.cmb_color.setItemText(idx, f"{emoji} {display}")
+                btn.setToolTip(f"Farbkategorie: {display}")
 
     def _emit_change(self):
         if self._block_signals:
@@ -521,13 +608,17 @@ class CullingFilterWidget(QWidget):
 
     def get_criteria(self) -> CullingFilterCriteria:
         """Returns the current filter criteria object."""
+        sel_ratings = {r for r, btn in self.rating_buttons.items() if btn.isChecked()}
+        sel_colors = {c for c, btn in self.color_buttons.items() if btn.isChecked()}
+        sel_edit = set()
+        if self.btn_edit_unedited.isChecked():
+            sel_edit.add("unedited")
+        if self.btn_edit_edited.isChecked():
+            sel_edit.add("edited")
+
         return CullingFilterCriteria(
             file_type=self.cmb_file_type.currentData() or "ALL",
-            rating_mode=self.cmb_rating.currentData() or "ALL",
             status=self.cmb_status.currentData() or "ALL",
-            color_label=self.cmb_color.currentData() or "ALL",
-            workflow_status=self.cmb_workflow_status.currentData() or "ALL",
-            edit_export=self.cmb_edit_export.currentData() or "ALL",
             camera=self.cmb_camera.currentData() or "ALL",
             lens=self.cmb_lens.currentData() or "ALL",
             capture_date=self.cmb_date.currentData() or "ALL",
@@ -536,17 +627,25 @@ class CullingFilterWidget(QWidget):
             aperture_range=self.cmb_aperture.currentData() or "ALL",
             gps_filter=self.cmb_gps.currentData() or "ALL",
             search_text=self.txt_search.text(),
+            selected_ratings=sel_ratings if sel_ratings else None,
+            selected_colors=sel_colors if sel_colors else None,
+            selected_edit_states=sel_edit,
         )
 
     def reset_filters(self):
         """Resets all filters to neutral / show all."""
         self._block_signals = True
         self.cmb_file_type.setCurrentIndex(0)
-        self.cmb_rating.setCurrentIndex(0)
+        for btn in self.rating_buttons.values():
+            btn.setChecked(False)
+        for btn in self.color_buttons.values():
+            btn.setChecked(False)
+        self.btn_edit_unedited.setChecked(True)
+        self.btn_edit_edited.setChecked(True)
+        self._sync_rating_icons()
+        self._sync_color_icons()
+        self._sync_edit_icons()
         self.cmb_status.setCurrentIndex(0)
-        self.cmb_color.setCurrentIndex(0)
-        self.cmb_workflow_status.setCurrentIndex(0)
-        self.cmb_edit_export.setCurrentIndex(0)
         self.cmb_camera.setCurrentIndex(0)
         self.cmb_lens.setCurrentIndex(0)
         self.cmb_date.setCurrentIndex(0)
