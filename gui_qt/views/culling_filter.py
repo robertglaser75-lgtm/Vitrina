@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig, COLOR_CATEGORIES
+from core.config import AppConfig, COLOR_CATEGORIES, RATING_FILTER_OPTIONS, matches_color_filter, matches_rating_mode
 from gui_qt.models.culling_model import CullingItem
 from gui_qt.styles.icons import get_collapse_panel_icon, get_filter_icon, get_refresh_icon, get_search_icon
 
@@ -84,15 +84,7 @@ class CullingFilterCriteria:
                 return False
 
         # 2. Rating
-        if self.rating_mode.startswith("MIN_"):
-            min_stars = int(self.rating_mode.split("_")[1])
-            if item.rating < min_stars:
-                return False
-        elif self.rating_mode.startswith("EXACT_"):
-            exact_stars = int(self.rating_mode.split("_")[1])
-            if item.rating != exact_stars:
-                return False
-        elif self.rating_mode == "UNRATED" and item.rating != 0:
+        if not matches_rating_mode(item.rating, self.rating_mode):
             return False
 
         # 3. Status (Picked / Rejected / Unmarked)
@@ -106,13 +98,8 @@ class CullingFilterCriteria:
             return False
 
         # 4. Color Label
-        if self.color_label != "ALL":
-            if self.color_label == "NONE" and item.color_label:
-                return False
-            elif self.color_label == "ANY" and not item.color_label:
-                return False
-            elif self.color_label not in ("NONE", "ANY") and item.color_label != self.color_label:
-                return False
+        if not matches_color_filter(item.color_label, self.color_label):
+            return False
 
         # 5. Workflow Status (Qualität passt / Zu bearbeiten / Bearbeitet)
         if self.workflow_status != "ALL":
@@ -327,17 +314,8 @@ class CullingFilterWidget(QWidget):
 
         # Rating ComboBox
         self.cmb_rating = QComboBox()
-        self.cmb_rating.addItem("Alle Bewertungen", "ALL")
-        self.cmb_rating.addItem("★ 1+ Stern(e)", "MIN_1")
-        self.cmb_rating.addItem("★★ 2+ Sterne", "MIN_2")
-        self.cmb_rating.addItem("★★★ 3+ Sterne", "MIN_3")
-        self.cmb_rating.addItem("★★★★ 4+ Sterne", "MIN_4")
-        self.cmb_rating.addItem("Genau 1 Stern (★)", "EXACT_1")
-        self.cmb_rating.addItem("Genau 2 Sterne (★★)", "EXACT_2")
-        self.cmb_rating.addItem("Genau 3 Sterne (★★★)", "EXACT_3")
-        self.cmb_rating.addItem("Genau 4 Sterne (★★★★)", "EXACT_4")
-        self.cmb_rating.addItem("★★★★★ 5 Sterne", "EXACT_5")
-        self.cmb_rating.addItem("Ohne Bewertung (0★)", "UNRATED")
+        for label_text, mode_key in RATING_FILTER_OPTIONS:
+            self.cmb_rating.addItem(label_text, mode_key)
         self.cmb_rating.currentIndexChanged.connect(self._emit_change)
         lt_tags.addWidget(self.cmb_rating)
 

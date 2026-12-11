@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.40.1")
+        self.assertEqual(__version__, "0.41.0")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2907,6 +2907,52 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             pane.combo_status.setCurrentIndex(idx_t_green)
             self.assertEqual([it.name for it in pane.filtered_items], ["img1.jpg"])
             pane.close()
+
+    def test_multi_criteria_color_and_star_filters(self):
+        from gui_qt.models.culling_model import CullingItem
+        from gui_qt.views.culling_filter import CullingFilterWidget
+        from gui_qt.views.transfer_tab import TransferItem, TransferPaneWidget
+
+        cfg = AppConfig()
+        cfg.color_label_meanings = {"Red": "", "Green": "Familie", "Blue": "Druck"}
+
+        # Items covering Blue/Green with ratings 1..4
+        items_c = [
+            CullingItem(primary_path=Path("blue_2.jpg"), rating=2, color_label="Blue"),
+            CullingItem(primary_path=Path("blue_3.jpg"), rating=3, color_label="Blue"),
+            CullingItem(primary_path=Path("green_2.jpg"), rating=2, color_label="Green"),
+            CullingItem(primary_path=Path("green_3.jpg"), rating=3, color_label="Green"),
+        ]
+        fw = CullingFilterWidget(config=cfg)
+        # Case 1: Blue AND > 2 stars (MIN_3)
+        fw.cmb_color.setCurrentIndex(fw.cmb_color.findData("Blue"))
+        fw.cmb_rating.setCurrentIndex(fw.cmb_rating.findData("MIN_3"))
+        crit1 = fw.get_criteria()
+        self.assertEqual([it.primary_path.name for it in items_c if crit1.matches(it)], ["blue_3.jpg"])
+
+        # Case 2: Green AND < 3 stars (LT_3)
+        fw.cmb_color.setCurrentIndex(fw.cmb_color.findData("Green"))
+        fw.cmb_rating.setCurrentIndex(fw.cmb_rating.findData("LT_3"))
+        crit2 = fw.get_criteria()
+        self.assertEqual([it.primary_path.name for it in items_c if crit2.matches(it)], ["green_2.jpg"])
+        fw.close()
+
+        # Same combined multi-criteria filtering in TransferPaneWidget
+        pane = TransferPaneWidget(title="Quelle", is_source=True, config=cfg)
+        pane.all_items = [
+            TransferItem(Path("blue_2.jpg"), "blue_2.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=2, color_label="Blue"),
+            TransferItem(Path("blue_3.jpg"), "blue_3.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=3, color_label="Blue"),
+            TransferItem(Path("green_2.jpg"), "green_2.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=2, color_label="Green"),
+            TransferItem(Path("green_3.jpg"), "green_3.jpg", ".jpg", 1, 0.0, False, True, False, True, rating=3, color_label="Green"),
+        ]
+        pane.combo_color.setCurrentIndex(pane.combo_color.findData("Blue"))
+        pane.combo_rating.setCurrentIndex(pane.combo_rating.findData("MIN_3"))
+        self.assertEqual([it.name for it in pane.filtered_items], ["blue_3.jpg"])
+
+        pane.combo_color.setCurrentIndex(pane.combo_color.findData("Green"))
+        pane.combo_rating.setCurrentIndex(pane.combo_rating.findData("LT_3"))
+        self.assertEqual([it.name for it in pane.filtered_items], ["green_2.jpg"])
+        pane.close()
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

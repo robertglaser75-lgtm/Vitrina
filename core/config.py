@@ -34,6 +34,50 @@ DEFAULT_COLOR_LABEL_MEANINGS: Dict[str, str] = {
     "Blue": "",
 }
 
+RATING_FILTER_OPTIONS = [
+    ("Alle Bewertungen", "ALL"),
+    ("★ 1+ Stern(e)", "MIN_1"),
+    ("★★ 2+ Sterne", "MIN_2"),
+    ("★★★ 3+ Sterne (> 2★)", "MIN_3"),
+    ("★★★★ 4+ Sterne (> 3★)", "MIN_4"),
+    ("Weniger als 2 Sterne (0–1★)", "LT_2"),
+    ("Weniger als 3 Sterne (0–2★)", "LT_3"),
+    ("Weniger als 4 Sterne (0–3★)", "LT_4"),
+    ("Weniger als 5 Sterne (0–4★)", "LT_5"),
+    ("Genau 1 Stern (★)", "EXACT_1"),
+    ("Genau 2 Sterne (★★)", "EXACT_2"),
+    ("Genau 3 Sterne (★★★)", "EXACT_3"),
+    ("Genau 4 Sterne (★★★★)", "EXACT_4"),
+    ("★★★★★ 5 Sterne", "EXACT_5"),
+    ("Ohne Bewertung (0★)", "UNRATED"),
+]
+
+
+def matches_rating_mode(rating: int, rating_mode: str) -> bool:
+    """Evaluates whether an integer star rating (0-5) satisfies a filter mode."""
+    if not rating_mode or rating_mode == "ALL":
+        return True
+    if rating_mode.startswith("MIN_"):
+        return rating >= int(rating_mode.split("_", 1)[1])
+    if rating_mode.startswith("LT_"):
+        return rating < int(rating_mode.split("_", 1)[1])
+    if rating_mode.startswith("EXACT_"):
+        return rating == int(rating_mode.split("_", 1)[1])
+    if rating_mode == "UNRATED":
+        return rating == 0
+    return True
+
+
+def matches_color_filter(color_label: str, color_filter: str) -> bool:
+    """Evaluates whether an XMP color label satisfies a color filter key."""
+    if not color_filter or color_filter == "ALL":
+        return True
+    if color_filter == "NONE":
+        return not color_label
+    if color_filter == "ANY":
+        return bool(color_label)
+    return color_label == color_filter
+
 DEFAULT_PROFILES: Dict[str, dict] = {
     "Standard": {
         "type_folder_organization": "same",

@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.41.0] - 2026-12-11
+
+### Hinzugefügt
+- **Kombinierbare Mehrfach-Filter für Sterne & Farbkategorien (`core/config.py`, `culling_filter.py`, `transfer_tab.py`):**
+  - Sterne-Filter unterstützen nun auch „Weniger als X Sterne“ (`LT_2` bis `LT_5`, z. B. `< 3 Sterne`) sowie „Mehr als X Sterne“ (`MIN_3` für `> 2★`, `MIN_4` für `> 3★`).
+  - Im Tab *Sichern & Archivieren* stehen nun getrennte, per UND kombinierbare Filter für **Sterne-Bewertung** (`combo_rating`) und **Farbkategorie** (`combo_color`) zur Verfügung (z. B. *Blau* UND *> 2 Sterne* oder *Grün* UND *< 3 Sterne*).
+
 ## [0.40.1] - 2026-12-09
 
 ### Behoben

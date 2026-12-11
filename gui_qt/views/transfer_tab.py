@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 )
 
-from core.config import AppConfig, COLOR_CATEGORIES
+from core.config import AppConfig, COLOR_CATEGORIES, RATING_FILTER_OPTIONS, matches_color_filter, matches_rating_mode
 from core.drive_detector import format_size
 from core.exif_reader import extract_metadata
 from core.perf_tracker import perf_tracker
@@ -512,6 +512,33 @@ class TransferPaneWidget(QWidget):
         f_row1.addWidget(btn_clear_filter)
 
         filter_layout.addLayout(f_row1)
+
+        # Row 1b: Independent Rating & Color Category Filters (combinable with AND)
+        f_row_meta = QHBoxLayout()
+        f_row_meta.setSpacing(4)
+
+        self.combo_rating = ResponsiveComboBox()
+        self.combo_rating.setToolTip("Sterne-Filter: Alle Bewertungen")
+        for r_label, r_key in RATING_FILTER_OPTIONS:
+            self.combo_rating.addItem(get_star_icon(r_key != "ALL", color="#fbbf24" if r_key != "ALL" else "#94a3b8", size=12), r_label, r_key)
+        self.combo_rating.currentTextChanged.connect(lambda t: self.combo_rating.setToolTip(f"Sterne-Filter: {t}"))
+        self.combo_rating.currentIndexChanged.connect(self.apply_filter)
+        f_row_meta.addWidget(self.combo_rating, 1)
+
+        self.combo_color = ResponsiveComboBox()
+        self.combo_color.setToolTip("Farbkategorie-Filter: Alle Farblabels")
+        self.combo_color.addItem(get_tag_icon("#94a3b8", 12), "Alle Farblabels", "ALL")
+        self.combo_color.addItem(get_tag_icon("#38bdf8", 12), "Mit Farblabel", "ANY")
+        for c_key, _, _, c_hex, c_emoji in COLOR_CATEGORIES:
+            self.combo_color.addItem(get_tag_icon(c_hex, 12), f"{c_emoji} {self.config.get_color_label_display(c_key)}", c_key)
+        self.combo_color.addItem(get_tag_icon("#eab308", 12), "🟡 Gelb", "Yellow")
+        self.combo_color.addItem(get_tag_icon("#a855f7", 12), "🟣 Lila", "Purple")
+        self.combo_color.addItem(get_clear_icon("#94a3b8", 12), "Ohne Farblabel", "NONE")
+        self.combo_color.currentTextChanged.connect(lambda t: self.combo_color.setToolTip(f"Farbkategorie-Filter: {t}"))
+        self.combo_color.currentIndexChanged.connect(self.apply_filter)
+        f_row_meta.addWidget(self.combo_color, 1)
+
+        filter_layout.addLayout(f_row_meta)
 
         # Row 2: Compact Icon Selection Tools + Counter + Sort + View Mode Dropdown
         f_row2 = QHBoxLayout()
@@ -1225,13 +1252,17 @@ class TransferPaneWidget(QWidget):
             self.apply_filter()
 
     def refresh_color_labels(self):
-        """Updates color category filter labels in combo_status from config meanings."""
-        if not hasattr(self, "combo_status"):
-            return
+        """Updates color category filter labels in combo_status and combo_color from config meanings."""
         for c_key, _, _, _, c_emoji in COLOR_CATEGORIES:
-            idx = self.combo_status.findData(f"color:{c_key}")
-            if idx >= 0:
-                self.combo_status.setItemText(idx, f"{c_emoji} {self.config.get_color_label_display(c_key)}")
+            display = f"{c_emoji} {self.config.get_color_label_display(c_key)}"
+            if hasattr(self, "combo_status"):
+                idx = self.combo_status.findData(f"color:{c_key}")
+                if idx >= 0:
+                    self.combo_status.setItemText(idx, display)
+            if hasattr(self, "combo_color"):
+                idx_c = self.combo_color.findData(c_key)
+                if idx_c >= 0:
+                    self.combo_color.setItemText(idx_c, display)
 
     def _sort_items(self, items: List[TransferItem]) -> List[TransferItem]:
         """Sorts filtered items according to selected sort field and direction."""
@@ -1256,6 +1287,8 @@ class TransferPaneWidget(QWidget):
         query = self.edit_search.text().strip().lower()
         type_idx = self.combo_type.currentIndex()
         status_key = str(self.combo_status.currentData() or "all")
+        rating_mode = str(self.combo_rating.currentData() or "ALL") if hasattr(self, "combo_rating") else "ALL"
+        color_filter = str(self.combo_color.currentData() or "ALL") if hasattr(self, "combo_color") else "ALL"
 
         filtered: List[TransferItem] = []
         for it in self.all_items:
@@ -1289,6 +1322,12 @@ class TransferPaneWidget(QWidget):
                 if it.color_label != target_color:
                     continue
 
+            # Independent multi-criteria rating & color filters (combined with AND)
+            if not matches_rating_mode(it.rating, rating_mode):
+                continue
+            if not matches_color_filter(it.color_label, color_filter):
+                continue
+
             filtered.append(it)
 
         self.filtered_items = self._sort_items(filtered)
@@ -1299,6 +1338,10 @@ class TransferPaneWidget(QWidget):
         self.edit_search.clear()
         self.combo_type.setCurrentIndex(0)
         self.combo_status.setCurrentIndex(0)
+        if hasattr(self, "combo_rating"):
+            self.combo_rating.setCurrentIndex(0)
+        if hasattr(self, "combo_color"):
+            self.combo_color.setCurrentIndex(0)
 
     @staticmethod
     def _parse_view_mode_key(key: Optional[str]) -> tuple:
