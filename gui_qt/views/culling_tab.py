@@ -218,6 +218,7 @@ class FilmstripBar(QScrollArea):
         self.current_idx: int = -1
         self.selected_indices: Set[int] = set()
         self._anchor_idx: int = -1
+        self._scroll_token: int = 0
 
     def _on_thumbnail_ready(self, path_str: str, qimage: QImage):
         self._pending_thumb_tasks.discard(path_str)
@@ -238,7 +239,23 @@ class FilmstripBar(QScrollArea):
                 except RuntimeError:
                     pass
 
+    def _restore_scroll_for_active(self, token: int, prev_scroll: int):
+        if token != self._scroll_token:
+            return
+        if not (0 <= self.current_idx < len(self._item_cards)):
+            return
+        self.layout_strip.activate()
+        self.container.adjustSize()
+        hbar = self.horizontalScrollBar()
+        if self.current_idx > 0:
+            hbar.setValue(min(prev_scroll, hbar.maximum()))
+        self.ensureWidgetVisible(self._item_cards[self.current_idx], 100, 0)
+
     def set_items(self, items: List[CullingItem], current_idx: int = 0):
+        prev_scroll = self.horizontalScrollBar().value()
+        self._scroll_token += 1
+        token = self._scroll_token
+
         # Clear existing
         while self.layout_strip.count():
             w = self.layout_strip.takeAt(0).widget()
@@ -253,7 +270,10 @@ class FilmstripBar(QScrollArea):
             self._item_cards.append(card)
 
         self.layout_strip.addStretch()
+        self.layout_strip.activate()
+        self.container.adjustSize()
         self.set_current_index(current_idx)
+        QTimer.singleShot(0, lambda t=token, s=prev_scroll: self._restore_scroll_for_active(t, s))
 
     def _refresh_card_styles(self):
         for i, card in enumerate(self._item_cards):

@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.6")
+        self.assertEqual(__version__, "0.43.7")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2181,6 +2181,42 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                     ct.set_current_rating(3)
                 self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img_0.jpg", "img_2.jpg", "img_3.jpg"])
                 self.assertEqual(ct.filtered_items[ct.current_idx].primary_path.name, "img_2.jpg")
+            finally:
+                ct.close()
+
+    def test_filmstrip_preserves_scroll_position_after_filter_rebuild(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QApplication
+        from gui_qt.views.culling_filter import CullingFilterCriteria
+        from gui_qt.views.culling_tab import CullingItem, CullingTabView
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            root = Path(tmpdir)
+            items = []
+            for idx in range(25):
+                p = root / f"img_{idx:02d}.jpg"
+                p.write_bytes(b"jpg")
+                items.append(CullingItem(primary_path=p, rating=0, color_label=""))
+
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            ct = CullingTabView(cfg)
+            try:
+                ct.resize(900, 600)
+                ct.show()
+                ct.items = items
+                ct._on_filter_changed(CullingFilterCriteria(selected_colors={"NONE"}))
+                ct.set_current_index(18)
+                QApplication.processEvents()
+                scroll_before = ct.filmstrip.horizontalScrollBar().value()
+                self.assertGreater(scroll_before, 0)
+
+                with patch("gui_qt.views.culling_tab.sync_pair_xmp"):
+                    ct.set_color_label("Blue")
+                QApplication.processEvents()
+
+                self.assertEqual(ct.filtered_items[ct.current_idx].primary_path.name, "img_19.jpg")
+                scroll_after = ct.filmstrip.horizontalScrollBar().value()
+                self.assertGreater(scroll_after, 0)
             finally:
                 ct.close()
 

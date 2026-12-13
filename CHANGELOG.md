@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.7] - 2026-12-13
+
+### Behoben
+- **Filmstreifen-Scrollposition nach Filteraktualisierung erhalten (`culling_tab.py`):**
+  - `FilmstripBar.set_items()` aktiviert das Layout nun vor dem Scrollen und stellt die bisherige horizontale Scrollposition verzögert (`QTimer.singleShot(0, ...)`) wieder her, bevor `ensureWidgetVisible()` ausgeführt wird. Dadurch springt der Filmstreifen beim Markieren/Filtern nicht mehr zurück an den Anfang.
+
 ## [0.43.6] - 2026-12-13
 
 ### Behoben
