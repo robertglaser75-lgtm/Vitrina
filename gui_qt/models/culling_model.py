@@ -100,27 +100,35 @@ class CullingItem:
         return files
 
 
-def count_folder_images(folder: Path) -> Tuple[int, int, int]:
-    """Counts images in folder non-recursively: (total_images, raw_count, jpeg_count)."""
-    if not folder or not folder.exists() or not folder.is_dir():
-        return (0, 0, 0)
+def scan_folder_summary(folder: Path) -> Tuple[int, int, int, bool]:
+    """Scans a folder non-recursively in a single os.scandir() pass.
+
+    Returns (total_images, raw_count, jpeg_count, has_subdirectories).
+    """
+    if not folder:
+        return (0, 0, 0, False)
 
     total = 0
     raw_count = 0
     jpeg_count = 0
+    has_subdir = False
     other_exts = {".jp2", ".j2k", ".jpx", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp"}
 
     try:
         with os.scandir(folder) as it:
             for entry in it:
-                if entry.name.startswith("."):
+                name = entry.name
+                if name.startswith("."):
                     continue
                 try:
-                    if not entry.is_file():
+                    if not has_subdir and entry.is_dir(follow_symlinks=False):
+                        has_subdir = True
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
                         continue
                 except OSError:
                     continue
-                ext = os.path.splitext(entry.name)[1].lower()
+                ext = os.path.splitext(name)[1].lower()
                 if ext in RAW_EXTENSIONS:
                     raw_count += 1
                     total += 1
@@ -130,8 +138,14 @@ def count_folder_images(folder: Path) -> Tuple[int, int, int]:
                 elif ext in other_exts:
                     total += 1
     except (PermissionError, OSError):
-        return (0, 0, 0)
+        return (0, 0, 0, False)
 
+    return (total, raw_count, jpeg_count, has_subdir)
+
+
+def count_folder_images(folder: Path) -> Tuple[int, int, int]:
+    """Counts images in folder non-recursively: (total_images, raw_count, jpeg_count)."""
+    total, raw_count, jpeg_count, _ = scan_folder_summary(folder)
     return (total, raw_count, jpeg_count)
 
 

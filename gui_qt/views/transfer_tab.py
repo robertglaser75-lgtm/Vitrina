@@ -59,7 +59,7 @@ VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 ALL_MEDIA_EXTENSIONS = RAW_EXTENSIONS | JPEG_EXTENSIONS | VIDEO_EXTENSIONS
 
 
-def compute_file_sha256(file_path: Path, chunk_size: int = 65536) -> str:
+def compute_file_sha256(file_path: Path, chunk_size: int = 2 * 1024 * 1024) -> str:
     """Computes SHA-256 hash of a file for exact bit-level matching."""
     hasher = hashlib.sha256()
     try:
@@ -2027,7 +2027,7 @@ class TransferPaneWidget(QWidget):
         """Returns all paths matching the current filter (optionally scanning on demand when files view is hidden)."""
         if not self._show_files and scan_if_hidden and not self.all_items and self.current_folder and self.current_folder.exists():
             self.refresh(force_scan=True)
-        return [it.path for it in self.filtered_items if it.path.exists()]
+        return [it.path for it in self.filtered_items]
 
 
 class TransferTabView(QWidget):

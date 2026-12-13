@@ -10,10 +10,11 @@ Supports lazy loading for high performance, smooth Ultrawide layout integration,
 and one-click folder selection for culling.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import shutil
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 import weakref
 
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal, QUrl
@@ -27,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.config import AppConfig
-from gui_qt.models.culling_model import count_folder_images
+from gui_qt.models.culling_model import count_folder_images, scan_folder_summary
 from gui_qt.styles.icons import (
     get_collapse_panel_icon, get_columns_icon, get_folder_icon,
     get_minus_icon, get_move_icon, get_plus_icon, get_refresh_icon,
@@ -585,9 +586,17 @@ class CullingDirectoryTreeWidget(QWidget):
             if c0 and c0.hasChildren():
                 self._update_model_colors(c0)
 
-    def _build_folder_row(self, folder: Path, is_root: bool = False) -> List[QStandardItem]:
+    def _build_folder_row(
+        self,
+        folder: Path,
+        is_root: bool = False,
+        counts: Optional[Tuple[int, int, int]] = None,
+    ) -> List[QStandardItem]:
         """Creates the 4 items for a folder row: (Ordner, Bilder, RAW, JPG)."""
-        total, raw, jpg = count_folder_images(folder)
+        if counts is None:
+            total, raw, jpg = count_folder_images(folder)
+        else:
+            total, raw, jpg = counts
 
         if is_root:
             try:
@@ -650,7 +659,7 @@ class CullingDirectoryTreeWidget(QWidget):
         return False
 
     def _populate_children(self, parent_item: QStandardItem, folder: Path):
-        """Populates immediate subdirectories of folder under parent_item."""
+        """Populates immediate subdirectories using parallel single-pass scans (NAS-friendly)."""
         try:
             subdirs: List[Path] = []
             with os.scandir(folder) as it:
@@ -658,7 +667,7 @@ class CullingDirectoryTreeWidget(QWidget):
                     if entry.name.startswith("."):
                         continue
                     try:
-                        if entry.is_dir():
+                        if entry.is_dir(follow_symlinks=False):
                             subdirs.append(Path(entry.path))
                     except OSError:
                         continue
@@ -666,13 +675,23 @@ class CullingDirectoryTreeWidget(QWidget):
         except (PermissionError, OSError):
             return
 
-        for sub in subdirs:
-            row_items = self._build_folder_row(sub)
+        if not subdirs:
+            return
+
+        if len(subdirs) == 1:
+            summaries = [scan_folder_summary(subdirs[0])]
+        else:
+            workers = min(6, len(subdirs))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                summaries = list(pool.map(scan_folder_summary, subdirs))
+
+        for sub, (total, raw, jpg, has_subdir) in zip(subdirs, summaries):
+            row_items = self._build_folder_row(sub, counts=(total, raw, jpg))
             parent_item.appendRow(row_items)
             child_item = row_items[0]
 
             # If child itself has subdirectories, attach dummy item for lazy loading
-            if self._has_subdirectories(sub):
+            if has_subdir:
                 dummy = QStandardItem(DUMMY_ITEM_TEXT)
                 dummy.setEditable(False)
                 child_item.appendRow([dummy, QStandardItem(""), QStandardItem(""), QStandardItem("")])

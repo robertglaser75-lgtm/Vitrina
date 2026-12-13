@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.0")
+        self.assertEqual(__version__, "0.43.1")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -3030,6 +3030,25 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 _ = pane.list_grid.model().index(r, 0).data(Qt.ItemDataRole.DecorationRole)
             self.assertEqual(mock_box.call_count, first_calls)
         pane.close()
+
+    def test_scan_folder_summary_single_pass_and_nas_defaults(self):
+        import inspect
+        from gui_qt.models.culling_model import scan_folder_summary
+        from gui_qt.views.transfer_tab import compute_file_sha256
+
+        # 1. Single-pass scan returns (total, raw, jpg, has_subdir)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "sub").mkdir()
+            (root / "a.orf").write_bytes(b"raw")
+            (root / "b.jpg").write_bytes(b"jpg")
+            (root / "c.png").write_bytes(b"png")
+            total, raw, jpg, has_subdir = scan_folder_summary(root)
+            self.assertEqual((total, raw, jpg, has_subdir), (3, 1, 1, True))
+
+        # 2. SHA-256 default chunk size is >= 1 MB for low SMB roundtrips
+        sig = inspect.signature(compute_file_sha256)
+        self.assertGreaterEqual(sig.parameters["chunk_size"].default, 1024 * 1024)
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

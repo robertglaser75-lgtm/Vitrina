@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.1] - 2026-12-13
+
+### Optimiert
+- **NAS-/SMB-Geschwindigkeit – Paket A (`culling_model.py`, `culling_tree.py`, `transfer_tab.py`):**
+  - `scan_folder_summary()` erfasst Bildzähler (`total`, `raw`, `jpg`) und `has_subdirectories` nun in einem einzigen `os.scandir()`-Durchlauf ohne redundante `exists()`/`is_dir()`-Aufrufe.
+  - `CullingDirectoryTreeWidget._populate_children()` scannt Unterordner parallel über `ThreadPoolExecutor` (bis zu 6 Worker).
+  - `compute_file_sha256()` nutzt nun `2 MB`-Chunks statt `64 KB` (32× weniger SMB-Roundtrips); `get_all_filtered_paths()` verzichtet auf die per-Datei `exists()`-Schleife.
+
 ## [0.43.0] - 2026-12-11
 
 ### Optimiert
