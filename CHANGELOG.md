@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.3] - 2026-12-13
+
+### Optimiert
+- **NAS-/SMB-Geschwindigkeit – Paket C (`core/thumbnail.py`, `transfer_worker.py`, `transfer_tab.py`):**
+  - `_extract_tiff_raw_preview()` liest den TIFF-/IFD-Headerbereich nun in einem einzigen `256 KB`-Block statt vieler kleiner Einzel-`seek()`/`read()`-Aufrufe.
+  - `TransferWorker` kopiert Medien- und Sidecar-Dateien über `_copy_file_buffered()` mit `2 MB`-Puffer und spart überflüssige `stat()`-Aufrufe nach dem Schreiben.
+  - `reconcile_missing_files()` parallelisiert sowohl den `exif`- als auch den `sha256`-Abgleich über `ThreadPoolExecutor` (mit `follow_symlinks=False`).
+
 ## [0.43.2] - 2026-12-13
 
 ### Optimiert

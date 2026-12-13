@@ -2586,9 +2586,10 @@ class TransferTabView(QWidget):
         missing_items: List[TransferItem] = []
 
         if method == "exif":
-            # 1. EXIF DateTimeOriginal matching
+            # 1. Parallel EXIF DateTimeOriginal matching (NAS-friendly)
             dest_exif_counts: CounterType[Tuple[str, str]] = Counter()
             dest_filenames: Set[str] = set()
+            dest_media_paths: List[Path] = []
             try:
                 with os.scandir(dest_folder) as entries:
                     for entry in entries:
@@ -2596,22 +2597,31 @@ class TransferTabView(QWidget):
                             dest_filenames.add(entry.name.lower())
                             p = Path(entry.path)
                             if p.suffix.lower() in ALL_MEDIA_EXTENSIONS:
-                                try:
-                                    meta = extract_metadata(p)
-                                    if meta and meta.date_taken:
-                                        d_str = meta.date_taken.strftime("%Y-%m-%d %H:%M:%S")
-                                        type_key = "raw" if meta.is_raw else "jpg"
-                                        dest_exif_counts[(d_str, type_key)] += 1
-                                except Exception:
-                                    pass
+                                dest_media_paths.append(p)
             except Exception as err:
                 self.lbl_reconcile_status.setText(f"Zielfehler: {err}")
                 self.lbl_reconcile_status.setStyleSheet("color: #f87171; font-size: 9px;")
                 return []
 
-            for it in candidate_items:
+            def _safe_extract(p: Path):
                 try:
-                    meta = extract_metadata(it.path)
+                    return extract_metadata(p)
+                except Exception:
+                    return None
+
+            if dest_media_paths:
+                with ThreadPoolExecutor(max_workers=min(6, len(dest_media_paths))) as pool:
+                    for meta in pool.map(_safe_extract, dest_media_paths):
+                        if meta and meta.date_taken:
+                            d_str = meta.date_taken.strftime("%Y-%m-%d %H:%M:%S")
+                            type_key = "raw" if meta.is_raw else "jpg"
+                            dest_exif_counts[(d_str, type_key)] += 1
+
+            if candidate_items:
+                src_paths = [it.path for it in candidate_items]
+                with ThreadPoolExecutor(max_workers=min(6, len(src_paths))) as pool:
+                    src_metas = list(pool.map(_safe_extract, src_paths))
+                for it, meta in zip(candidate_items, src_metas):
                     if meta and meta.date_taken:
                         d_str = meta.date_taken.strftime("%Y-%m-%d %H:%M:%S")
                         type_key = "raw" if it.is_raw else "jpg"
@@ -2621,22 +2631,18 @@ class TransferTabView(QWidget):
                         else:
                             missing_items.append(it)
                     else:
-                        # Fallback to filename if file has no EXIF date
                         if it.name.lower() not in dest_filenames:
                             missing_items.append(it)
-                except Exception:
-                    if it.name.lower() not in dest_filenames:
-                        missing_items.append(it)
 
         elif method == "sha256":
-            # 2. Exact bit-level SHA-256 matching (with file size pre-filter)
+            # 2. Exact bit-level SHA-256 matching (size pre-filter + parallel 2 MB chunk hashing)
             dest_by_size: Dict[int, List[Path]] = {}
             try:
                 with os.scandir(dest_folder) as entries:
                     for entry in entries:
                         if entry.is_file():
                             try:
-                                dest_by_size.setdefault(entry.stat().st_size, []).append(Path(entry.path))
+                                dest_by_size.setdefault(entry.stat(follow_symlinks=False).st_size, []).append(Path(entry.path))
                             except OSError:
                                 pass
             except Exception as err:
@@ -2644,22 +2650,30 @@ class TransferTabView(QWidget):
                 self.lbl_reconcile_status.setStyleSheet("color: #f87171; font-size: 9px;")
                 return []
 
-            dest_hash_cache: Dict[Path, str] = {}
-            for it in candidate_items:
-                if it.size not in dest_by_size:
-                    missing_items.append(it)
-                    continue
+            size_matched_items = [it for it in candidate_items if it.size in dest_by_size]
+            missing_items.extend(it for it in candidate_items if it.size not in dest_by_size)
 
-                src_hash = compute_file_sha256(it.path)
-                matched = False
-                for dest_p in dest_by_size[it.size]:
-                    if dest_p not in dest_hash_cache:
-                        dest_hash_cache[dest_p] = compute_file_sha256(dest_p)
-                    if dest_hash_cache[dest_p] == src_hash:
-                        matched = True
-                        break
-                if not matched:
-                    missing_items.append(it)
+            needed_dest_paths: List[Path] = []
+            seen_dest: Set[Path] = set()
+            for it in size_matched_items:
+                for dp in dest_by_size[it.size]:
+                    if dp not in seen_dest:
+                        seen_dest.add(dp)
+                        needed_dest_paths.append(dp)
+
+            dest_hash_cache: Dict[Path, str] = {}
+            if needed_dest_paths:
+                with ThreadPoolExecutor(max_workers=min(4, len(needed_dest_paths))) as pool:
+                    for dp, h in zip(needed_dest_paths, pool.map(compute_file_sha256, needed_dest_paths)):
+                        dest_hash_cache[dp] = h
+
+            if size_matched_items:
+                src_paths = [it.path for it in size_matched_items]
+                with ThreadPoolExecutor(max_workers=min(4, len(src_paths))) as pool:
+                    src_hashes = list(pool.map(compute_file_sha256, src_paths))
+                for it, src_hash in zip(size_matched_items, src_hashes):
+                    if not any(dest_hash_cache.get(dp) == src_hash for dp in dest_by_size[it.size]):
+                        missing_items.append(it)
 
         else:
             # 3. Default: Filename equality

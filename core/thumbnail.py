@@ -114,11 +114,15 @@ def _extract_canon_cr3(raw_path: Path) -> Optional[Image.Image]:
 def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
     """Extracts embedded JPEG preview from TIFF-based RAW files (CR2, NEF, ARW, DNG, PEF, ORF, ORI)."""
     candidates: List[Tuple[int, Image.Image]] = []
+    header_buf_size = 256 * 1024
     try:
+        file_size = raw_path.stat().st_size
         with open(raw_path, "rb") as f:
-            header = f.read(8)
-            if len(header) < 8:
+            # Read TIFF header/IFD region in a single block to minimize SMB roundtrips
+            header_buf = f.read(min(file_size, header_buf_size))
+            if len(header_buf) < 8:
                 return None
+            header = header_buf[:8]
             if header.startswith(b"II\x2a\x00") or header.startswith((b"IIRO", b"IIRS")):
                 endian = "<"
             elif header.startswith(b"MM\x00\x2a") or header.startswith(b"MMOR"):
@@ -126,10 +130,15 @@ def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
             else:
                 return None
 
+            def _read_at(offset: int, length: int) -> bytes:
+                if offset >= 0 and offset + length <= len(header_buf):
+                    return header_buf[offset:offset + length]
+                f.seek(offset)
+                return f.read(length)
+
             first_ifd_offset = struct.unpack(endian + "I", header[4:8])[0]
             ifd_queue = [first_ifd_offset]
             visited = set()
-            file_size = raw_path.stat().st_size
 
             while ifd_queue and len(visited) < 15:
                 offset = ifd_queue.pop(0)
@@ -137,8 +146,7 @@ def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
                     continue
                 visited.add(offset)
 
-                f.seek(offset)
-                count_bytes = f.read(2)
+                count_bytes = _read_at(offset, 2)
                 if len(count_bytes) < 2:
                     break
                 entry_count = struct.unpack(endian + "H", count_bytes)[0]
@@ -150,8 +158,9 @@ def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
                 jpeg_offset = None
                 jpeg_length = None
 
-                for _ in range(entry_count):
-                    entry = f.read(12)
+                entries_block = _read_at(offset + 2, entry_count * 12)
+                for i in range(entry_count):
+                    entry = entries_block[i * 12:(i + 1) * 12]
                     if len(entry) < 12:
                         break
                     tag, tag_type, count, val_or_off = struct.unpack(endian + "HHI I", entry)
@@ -160,26 +169,20 @@ def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
                         if count == 1:
                             strip_offsets = [val_or_off]
                         elif count > 1 and 0 < val_or_off < file_size:
-                            cur_pos = f.tell()
-                            f.seek(val_or_off)
                             fmt = (endian + ("I" * count)) if tag_type == 4 else (endian + ("H" * count))
                             size_needed = count * (4 if tag_type == 4 else 2)
-                            off_bytes = f.read(size_needed)
+                            off_bytes = _read_at(val_or_off, size_needed)
                             if len(off_bytes) == size_needed:
                                 strip_offsets = list(struct.unpack(fmt, off_bytes))
-                            f.seek(cur_pos)
                     elif tag == 0x0117:  # StripByteCounts
                         if count == 1:
                             strip_counts = [val_or_off]
                         elif count > 1 and 0 < val_or_off < file_size:
-                            cur_pos = f.tell()
-                            f.seek(val_or_off)
                             fmt = (endian + ("I" * count)) if tag_type == 4 else (endian + ("H" * count))
                             size_needed = count * (4 if tag_type == 4 else 2)
-                            cnt_bytes = f.read(size_needed)
+                            cnt_bytes = _read_at(val_or_off, size_needed)
                             if len(cnt_bytes) == size_needed:
                                 strip_counts = list(struct.unpack(fmt, cnt_bytes))
-                            f.seek(cur_pos)
                     elif tag == 0x0201:  # JPEGInterchangeFormat (SOI offset)
                         jpeg_offset = val_or_off
                     elif tag == 0x0202:  # JPEGInterchangeFormatLength
@@ -188,24 +191,21 @@ def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
                         if count == 1 and val_or_off not in visited:
                             ifd_queue.append(val_or_off)
                         elif count > 1 and 0 < val_or_off < file_size:
-                            cur_pos = f.tell()
-                            f.seek(val_or_off)
-                            sub_bytes = f.read(count * 4)
+                            sub_bytes = _read_at(val_or_off, count * 4)
                             if len(sub_bytes) == count * 4:
                                 for s_off in struct.unpack(endian + ("I" * count), sub_bytes):
                                     if s_off not in visited:
                                         ifd_queue.append(s_off)
-                            f.seek(cur_pos)
 
-                next_ifd_bytes = f.read(4)
+                next_ifd_bytes = _read_at(offset + 2 + entry_count * 12, 4)
                 if len(next_ifd_bytes) == 4:
                     next_ifd = struct.unpack(endian + "I", next_ifd_bytes)[0]
                     if next_ifd > 0 and next_ifd not in visited:
                         ifd_queue.append(next_ifd)
 
                 if jpeg_offset and jpeg_offset < file_size:
-                    f.seek(jpeg_offset)
-                    data = f.read(jpeg_length if (jpeg_length and jpeg_offset + jpeg_length <= file_size) else 16 * 1024 * 1024)
+                    read_len = jpeg_length if (jpeg_length and jpeg_offset + jpeg_length <= file_size) else 16 * 1024 * 1024
+                    data = _read_at(jpeg_offset, read_len)
                     if data.startswith(b"\xff\xd8"):
                         try:
                             with Image.open(io.BytesIO(data)) as img:
@@ -218,8 +218,7 @@ def _extract_tiff_raw_preview(raw_path: Path) -> Optional[Image.Image]:
                     off = strip_offsets[0]
                     length = strip_counts[0]
                     if 0 < off < file_size and length > 500:
-                        f.seek(off)
-                        data = f.read(min(length, 16 * 1024 * 1024))
+                        data = _read_at(off, min(length, 16 * 1024 * 1024))
                         if data.startswith(b"\xff\xd8"):
                             try:
                                 with Image.open(io.BytesIO(data)) as img:

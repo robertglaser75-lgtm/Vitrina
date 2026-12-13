@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.2")
+        self.assertEqual(__version__, "0.43.3")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -3093,6 +3093,36 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 task.run()
             mock_gen.assert_not_called()
             self.assertEqual(emitted, [])
+
+    def test_buffered_copy_and_parallel_sha256_reconcile(self):
+        from gui_qt.views.transfer_tab import TransferItem, TransferTabView
+        from gui_qt.workers.transfer_worker import _copy_file_buffered
+
+        with tempfile.TemporaryDirectory() as src_dir, tempfile.TemporaryDirectory() as dst_dir:
+            payload_same = b"same-content-12345"
+            payload_diff = b"diff-content-67890"
+            src_same = Path(src_dir) / "same.jpg"
+            src_diff = Path(src_dir) / "diff.jpg"
+            dst_same_renamed = Path(dst_dir) / "renamed.jpg"
+            src_same.write_bytes(payload_same)
+            src_diff.write_bytes(payload_diff)
+            # Buffered copy writes exact bytes and returns written length
+            written = _copy_file_buffered(src_same, dst_same_renamed)
+            self.assertEqual(written, len(payload_same))
+            self.assertEqual(dst_same_renamed.read_bytes(), payload_same)
+
+            # Parallel SHA-256 reconcile detects renamed identical file and marks only diff.jpg
+            cfg = AppConfig(transfer_source_dir=src_dir, transfer_target_dir=dst_dir, transfer_reconcile_method="sha256")
+            tt = TransferTabView(cfg)
+            tt.pane_source.current_folder = Path(src_dir)
+            tt.pane_dest.current_folder = Path(dst_dir)
+            tt.pane_source.all_items = [
+                TransferItem(src_same, src_same.name, ".jpg", len(payload_same), 0.0, False, True, False, False),
+                TransferItem(src_diff, src_diff.name, ".jpg", len(payload_diff), 0.0, False, True, False, False),
+            ]
+            missing = tt.reconcile_missing_files("jpg", scope="all")
+            self.assertEqual([p.name for p in missing], ["diff.jpg"])
+            tt.close()
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

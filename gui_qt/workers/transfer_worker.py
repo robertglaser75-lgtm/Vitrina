@@ -10,6 +10,17 @@ from PySide6.QtCore import QThread, Signal
 from core.drive_detector import format_size
 
 
+def _copy_file_buffered(src: Path, dst: Path, buf_size: int = 2 * 1024 * 1024) -> int:
+    """Copies a file using large buffers to minimize SMB roundtrips and preserves metadata."""
+    bytes_written = 0
+    with open(src, "rb") as f_src, open(dst, "wb") as f_dst:
+        while chunk := f_src.read(buf_size):
+            f_dst.write(chunk)
+            bytes_written += len(chunk)
+    shutil.copystat(src, dst)
+    return bytes_written
+
+
 class TransferWorker(QThread):
     """Worker thread for non-blocking file copy/move operations between local PC and NAS/Archive."""
     
@@ -98,11 +109,11 @@ class TransferWorker(QThread):
 
             try:
                 file_size = src_file.stat().st_size
-                # Copy the main media file preserving metadata
-                shutil.copy2(src_file, dest_file)
+                # Copy the main media file using a 2 MB buffer preserving metadata
+                written = _copy_file_buffered(src_file, dest_file)
 
                 # Verify copy
-                if not dest_file.exists() or dest_file.stat().st_size != file_size:
+                if written != file_size or dest_file.stat().st_size != file_size:
                     raise IOError(f"Dateigröße nach Kopieren stimmt nicht überein für {src_file.name}")
 
                 total_transferred_bytes += file_size
@@ -113,10 +124,9 @@ class TransferWorker(QThread):
                     sidecars = self.find_sidecars(src_file)
                     for sc in sidecars:
                         dest_sc = self.destination_dir / sc.name
-                        shutil.copy2(sc, dest_sc)
-                        if dest_sc.exists():
-                            total_transferred_bytes += sc.stat().st_size
-                            transferred_sidecars.append((sc, dest_sc))
+                        sc_written = _copy_file_buffered(sc, dest_sc)
+                        total_transferred_bytes += sc_written
+                        transferred_sidecars.append((sc, dest_sc))
 
                 # If moving: safely remove the source files only after destination is verified
                 if self.operation == "move":
