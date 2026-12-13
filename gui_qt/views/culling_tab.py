@@ -1156,12 +1156,31 @@ class CullingTabView(QWidget):
         self._current_filter = criteria
         self._apply_filter(keep_current=True)
 
+    @staticmethod
+    def _resolve_next_filtered_index(
+        prev_filtered: List[CullingItem],
+        prev_idx: int,
+        new_filtered: List[CullingItem],
+    ) -> int:
+        if not new_filtered:
+            return -1
+        if not (0 <= prev_idx < len(prev_filtered)):
+            return 0
+        current_item = prev_filtered[prev_idx]
+        if current_item in new_filtered:
+            return new_filtered.index(current_item)
+        new_index_by_id = {id(it): idx for idx, it in enumerate(new_filtered)}
+        for candidate in prev_filtered[prev_idx + 1:]:
+            if id(candidate) in new_index_by_id:
+                return new_index_by_id[id(candidate)]
+        for candidate in reversed(prev_filtered[:prev_idx]):
+            if id(candidate) in new_index_by_id:
+                return new_index_by_id[id(candidate)]
+        return 0
+
     def _apply_filter(self, keep_current: bool = True):
-        current_item = (
-            self.filtered_items[self.current_idx]
-            if (0 <= self.current_idx < len(self.filtered_items))
-            else None
-        )
+        prev_filtered = self.filtered_items
+        prev_idx = self.current_idx
 
         if self._current_filter and self._current_filter.is_active():
             self.filtered_items = [it for it in self.items if self._current_filter.matches(it)]
@@ -1177,9 +1196,11 @@ class CullingTabView(QWidget):
         self._update_stats_label()
 
         if self.filtered_items:
-            new_idx = 0
-            if keep_current and current_item and current_item in self.filtered_items:
-                new_idx = self.filtered_items.index(current_item)
+            new_idx = (
+                self._resolve_next_filtered_index(prev_filtered, prev_idx, self.filtered_items)
+                if keep_current
+                else 0
+            )
             self.selected_indices = {new_idx}
             self.filmstrip.set_items(self.filtered_items, new_idx)
             self._populate_grid_list()

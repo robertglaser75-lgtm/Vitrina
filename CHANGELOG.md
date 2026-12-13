@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.6] - 2026-12-13
+
+### Behoben
+- **Sichten – Nächstes Bild nach Markierung bei aktivem Filter (`culling_tab.py`):**
+  - Wenn ein Foto durch Setzen einer Farbmarkierung oder Bewertung aus der aktuellen Filteransicht fällt (z. B. Filter *Ohne Farbe* oder *Ohne Sterne*), springt die Auswahl nun automatisch zum nächsten verbleibenden Bild statt zum ersten Bild der Liste. Wird das letzte Bild markiert, bleibt die Auswahl beim vorherigen verbleibenden Bild.
+
 ## [0.43.5] - 2026-12-13
 
 ### Hinzugefügt

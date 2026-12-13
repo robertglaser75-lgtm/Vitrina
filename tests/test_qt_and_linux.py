@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.5")
+        self.assertEqual(__version__, "0.43.6")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2138,6 +2138,51 @@ class TestWorkflowStatusTracking(unittest.TestCase):
                 ct.set_current_rating(4)
             self.assertEqual(ct.filtered_items, [])
             ct.close()
+
+    def test_culling_filter_advances_to_next_item_when_marked(self):
+        from unittest.mock import patch
+        from gui_qt.views.culling_filter import CullingFilterCriteria
+        from gui_qt.views.culling_tab import CullingItem, CullingTabView
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            root = Path(tmpdir)
+            items = []
+            for idx in range(4):
+                p = root / f"img_{idx}.jpg"
+                p.write_bytes(b"jpg")
+                items.append(CullingItem(primary_path=p, rating=0, color_label=""))
+
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            ct = CullingTabView(cfg)
+            try:
+                ct.items = items
+                ct._on_filter_changed(CullingFilterCriteria(selected_colors={"NONE"}))
+                ct.set_current_index(1)
+
+                with patch("gui_qt.views.culling_tab.sync_pair_xmp"):
+                    ct.set_color_label("Blue")
+
+                # img_1 removed -> img_2 (now at index 1) should be selected, not img_0
+                self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img_0.jpg", "img_2.jpg", "img_3.jpg"])
+                self.assertEqual(ct.filtered_items[ct.current_idx].primary_path.name, "img_2.jpg")
+
+                # Mark the last image (img_3) -> falls back to img_2, not img_0
+                ct.set_current_index(2)
+                with patch("gui_qt.views.culling_tab.sync_pair_xmp"):
+                    ct.set_color_label("Red")
+
+                self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img_0.jpg", "img_2.jpg"])
+                self.assertEqual(ct.filtered_items[ct.current_idx].primary_path.name, "img_2.jpg")
+
+                # Also verify no-stars filter advances to next unrated image
+                ct._on_filter_changed(CullingFilterCriteria(selected_ratings={0}))
+                ct.set_current_index(1)
+                with patch("gui_qt.views.culling_tab.sync_pair_xmp"):
+                    ct.set_current_rating(3)
+                self.assertEqual([it.primary_path.name for it in ct.filtered_items], ["img_0.jpg", "img_2.jpg", "img_3.jpg"])
+                self.assertEqual(ct.filtered_items[ct.current_idx].primary_path.name, "img_2.jpg")
+            finally:
+                ct.close()
 
     def test_app_icon_resolves_regardless_of_cwd(self):
         import os
