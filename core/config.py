@@ -236,6 +236,7 @@ class AppConfig:
     tree_show_col_bilder: bool = True
     tree_show_col_raw: bool = True
     tree_show_col_jpg: bool = True
+    tree_column_widths: List[int] = field(default_factory=list)  # [Ordner, Bilder, RAW, JPG]
     # UI Layout-Optionen
     enforce_sidebar_min_width: bool = True
     viewer_initial_zoom: str = "fit"            # "fit", "50", "75", "100", "150", "200"

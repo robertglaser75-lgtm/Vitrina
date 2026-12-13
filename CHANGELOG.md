@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.4] - 2026-12-13
+
+### Behoben
+- **Spaltenbreiten im Verzeichnisbaum speichern (`culling_tree.py`, `core/config.py`):**
+  - Vom Benutzer angepasste Spaltenbreiten (`Ordner`, `Bilder`, `RAW`, `JPG`) werden in `tree_column_widths` gespeichert und beim nächsten Öffnen bzw. Anzeigen zuverlässig wiederhergestellt, ohne von der automatischen Verteilung überschrieben zu werden.
+
 ## [0.43.3] - 2026-12-13
 
 ### Optimiert

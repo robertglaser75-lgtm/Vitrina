@@ -83,6 +83,10 @@ class CullingDirectoryTreeWidget(QWidget):
         self._user_resized_cols: bool = False
         CullingDirectoryTreeWidget._instances.add(self)
         self._init_ui()
+        saved_widths = self._load_saved_column_widths()
+        if saved_widths:
+            self._user_resized_cols = True
+            self._apply_saved_column_widths(saved_widths)
         self._init_default_root()
         theme_manager.theme_changed.connect(self._on_theme_changed)
 
@@ -323,7 +327,8 @@ class CullingDirectoryTreeWidget(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self._apply_column_visibility()
-        QTimer.singleShot(0, self._recalculate_column_widths)
+        if not self._user_resized_cols:
+            QTimer.singleShot(0, self._recalculate_column_widths)
 
     def header_icon_min_width(self) -> int:
         """Minimum width needed to display all header icon buttons without clipping."""
@@ -343,10 +348,34 @@ class CullingDirectoryTreeWidget(QWidget):
         else:
             self._recalculate_column_widths()
 
+    def _load_saved_column_widths(self) -> Optional[List[int]]:
+        raw = getattr(self.config, "tree_column_widths", None)
+        if isinstance(raw, list) and len(raw) == 4 and all(isinstance(w, int) and w > 0 for w in raw):
+            return [max(self.MIN_COL_WIDTHS.get(c, 32), w) for c, w in enumerate(raw)]
+        return None
+
+    def _apply_saved_column_widths(self, widths: List[int]):
+        self._programmatic_col_resize = True
+        try:
+            for col, w in enumerate(widths):
+                self.tree_view.setColumnWidth(col, max(self.MIN_COL_WIDTHS.get(col, 32), int(w)))
+        finally:
+            self._programmatic_col_resize = False
+        self._update_horizontal_scrollbar_policy()
+
+    def _save_column_widths(self):
+        widths = [max(self.MIN_COL_WIDTHS.get(c, 32), self.tree_view.columnWidth(c)) for c in range(4)]
+        self.config.tree_column_widths = widths
+        try:
+            self.config.save()
+        except Exception:
+            pass
+
     def _on_header_section_resized(self, logical_index: int, old_size: int, new_size: int):
-        if self._programmatic_col_resize:
+        if self._programmatic_col_resize or not self.isVisible():
             return
         self._user_resized_cols = True
+        self._save_column_widths()
         self._update_horizontal_scrollbar_policy()
 
     def _update_horizontal_scrollbar_policy(self):
@@ -366,10 +395,18 @@ class CullingDirectoryTreeWidget(QWidget):
 
     def _apply_column_visibility(self):
         """Applies persisted column visibility flags for Bilder, RAW, and JPG."""
-        self.tree_view.setColumnHidden(1, not bool(getattr(self.config, "tree_show_col_bilder", True)))
-        self.tree_view.setColumnHidden(2, not bool(getattr(self.config, "tree_show_col_raw", True)))
-        self.tree_view.setColumnHidden(3, not bool(getattr(self.config, "tree_show_col_jpg", True)))
-        self._recalculate_column_widths()
+        self._programmatic_col_resize = True
+        try:
+            self.tree_view.setColumnHidden(1, not bool(getattr(self.config, "tree_show_col_bilder", True)))
+            self.tree_view.setColumnHidden(2, not bool(getattr(self.config, "tree_show_col_raw", True)))
+            self.tree_view.setColumnHidden(3, not bool(getattr(self.config, "tree_show_col_jpg", True)))
+        finally:
+            self._programmatic_col_resize = False
+        saved_widths = self._load_saved_column_widths() if self._user_resized_cols else None
+        if saved_widths:
+            self._apply_saved_column_widths(saved_widths)
+        else:
+            self._recalculate_column_widths()
 
     def _recalculate_column_widths(self):
         """Distributes available viewport width across visible columns, switching to scroll only below minimum widths."""

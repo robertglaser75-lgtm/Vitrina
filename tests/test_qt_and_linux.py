@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.3")
+        self.assertEqual(__version__, "0.43.4")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -3123,6 +3123,31 @@ class TestWorkflowStatusTracking(unittest.TestCase):
             missing = tt.reconcile_missing_files("jpg", scope="all")
             self.assertEqual([p.name for p in missing], ["diff.jpg"])
             tt.close()
+
+    def test_culling_tree_persists_column_widths(self):
+        from gui_qt.views.culling_tree import CullingDirectoryTreeWidget
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = AppConfig(culling_root_folder=tmpdir, target_dir=tmpdir)
+            tree1 = CullingDirectoryTreeWidget(cfg)
+            tree1.show()
+            tree1.tree_view.setColumnWidth(0, 215)
+            tree1.tree_view.setColumnWidth(1, 74)
+            tree1._on_header_section_resized(0, 180, 215)
+            self.assertEqual(cfg.tree_column_widths[0], 215)
+            self.assertEqual(cfg.tree_column_widths[1], 74)
+            tree1.close()
+
+            # New tree instance restores saved Ordner & Bilder widths
+            tree2 = CullingDirectoryTreeWidget(cfg)
+            self.assertTrue(tree2._user_resized_cols)
+            self.assertEqual(tree2.tree_view.columnWidth(0), 215)
+            self.assertEqual(tree2.tree_view.columnWidth(1), 74)
+            tree2.show()
+            QApplication.processEvents()
+            self.assertEqual(tree2.tree_view.columnWidth(0), 215)
+            self.assertEqual(tree2.tree_view.columnWidth(1), 74)
+            tree2.close()
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch
