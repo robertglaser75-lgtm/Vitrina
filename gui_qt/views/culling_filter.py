@@ -24,7 +24,7 @@ from core.config import AppConfig, COLOR_CATEGORIES, matches_color_filter, match
 from gui_qt.models.culling_model import CullingItem
 from gui_qt.styles.icons import (
     get_collapse_panel_icon, get_color_circle_icon, get_edit_status_icon,
-    get_filter_icon, get_no_star_icon, get_refresh_icon, get_search_icon, get_star_icon
+    get_filter_icon, get_no_color_circle_icon, get_no_star_icon, get_refresh_icon, get_search_icon, get_star_icon
 )
 
 
@@ -109,9 +109,10 @@ class CullingFilterCriteria:
         elif self.status == "UNMARKED" and (item.is_picked or item.is_rejected):
             return False
 
-        # 4. Color Label (supports both multi-select circle set and legacy color_label)
+        # 4. Color Label (supports both multi-select circle set incl. 'NONE' and legacy color_label)
         if self.selected_colors:
-            if item.color_label not in self.selected_colors:
+            match_none = ("NONE" in self.selected_colors and not item.color_label)
+            if not match_none and item.color_label not in self.selected_colors:
                 return False
         if not matches_color_filter(item.color_label, self.color_label):
             return False
@@ -358,7 +359,7 @@ class CullingFilterWidget(QWidget):
         self.color_buttons: Dict[str, QPushButton] = {}
         self._color_hex_map: Dict[str, str] = {k: hx for k, _, _, hx, _ in COLOR_CATEGORIES}
         self._color_hex_map.update({"Yellow": "#eab308", "Purple": "#a855f7"})
-        color_order = [(k, name, hx) for k, name, _, hx, _ in COLOR_CATEGORIES] + [
+        color_order = [("NONE", "Ohne Farblabel", "#94a3b8")] + [(k, name, hx) for k, name, _, hx, _ in COLOR_CATEGORIES] + [
             ("Yellow", "Gelb", "#eab308"),
             ("Purple", "Lila", "#a855f7"),
         ]
@@ -551,8 +552,12 @@ class CullingFilterWidget(QWidget):
 
     def _sync_color_icons(self):
         for c_key, btn in self.color_buttons.items():
-            hx = self._color_hex_map.get(c_key, "#94a3b8")
-            btn.setIcon(get_color_circle_icon(hx, filled=btn.isChecked(), size=16))
+            if c_key == "NONE":
+                checked = btn.isChecked()
+                btn.setIcon(get_no_color_circle_icon(filled=checked, color="#cbd5e1" if checked else "#94a3b8", size=16))
+            else:
+                hx = self._color_hex_map.get(c_key, "#94a3b8")
+                btn.setIcon(get_color_circle_icon(hx, filled=btn.isChecked(), size=16))
 
     def _sync_edit_icons(self):
         self.btn_edit_unedited.setIcon(get_edit_status_icon(False, selected=self.btn_edit_unedited.isChecked(), size=15))

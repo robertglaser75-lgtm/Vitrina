@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.4")
+        self.assertEqual(__version__, "0.43.5")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -2960,6 +2960,13 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         # Edit status toggles: uncheck Unbearbeitet -> only edited shown
         fw.btn_edit_unedited.click()
         self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["blue_3.jpg", "green_2.jpg"])
+        fw.reset_filters()
+
+        # Crossed-out circle ("NONE"): only uncolored, or combined with Blue
+        fw.color_buttons["NONE"].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["zero_u.jpg"])
+        fw.color_buttons["Blue"].click()
+        self.assertEqual([it.primary_path.name for it in items_c if fw.get_criteria().matches(it)], ["zero_u.jpg", "blue_2.jpg", "blue_3.jpg"])
         fw.close()
 
         # Same combined multi-criteria visual toggle filtering in TransferPaneWidget
@@ -2988,6 +2995,13 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         # 0★ only -> zero.jpg
         pane.rating_buttons[0].click()
         self.assertEqual([it.name for it in pane.filtered_items], ["zero.jpg"])
+        pane._clear_filters()
+
+        # Crossed-out circle ("NONE") -> zero.jpg, combined with Blue -> zero.jpg + blue_2/3
+        pane.color_buttons["NONE"].click()
+        self.assertEqual([it.name for it in pane.filtered_items], ["zero.jpg"])
+        pane.color_buttons["Blue"].click()
+        self.assertEqual(sorted(it.name for it in pane.filtered_items), ["blue_2.jpg", "blue_3.jpg", "zero.jpg"])
         pane.close()
 
     def test_transfer_filter_switch_caches_boxed_icons_and_skips_hidden_view(self):

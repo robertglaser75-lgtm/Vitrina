@@ -1225,6 +1225,27 @@ def get_color_circle_icon(color_hex: str, filled: bool = False, size: int = 16) 
     return _make_icon(_draw, size)
 
 
+def get_no_color_circle_icon(filled: bool = False, color: Optional[str] = None, size: int = 16) -> QIcon:
+    """Renders a crossed-out circle representing photos without any color label."""
+    c = color or get_icon_color("muted")
+
+    def _draw(p: QPainter, s: int) -> None:
+        r = s * 0.34
+        center = QPointF(s / 2.0, s / 2.0)
+        if filled:
+            p.setPen(_make_pen("#f8fafc", s, 0.9))
+            p.setBrush(QBrush(QColor(c)))
+            p.drawEllipse(center, r, r)
+        else:
+            p.setPen(_make_pen(c, s, 1.3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(center, r, r)
+        p.setPen(_make_pen("#ef4444" if filled else c, s, 1.5))
+        p.drawLine(QPointF(s * 0.18, s * 0.82), QPointF(s * 0.82, s * 0.18))
+
+    return _make_icon(_draw, size)
+
+
 def get_edit_status_icon(edited: bool, selected: bool = True, size: int = 16) -> QIcon:
     """Renders filled (selected) or outline (unselected) icon for edited vs. unedited (SOOC) status."""
     c = "#10b981" if edited else "#38bdf8"

@@ -44,7 +44,7 @@ from gui_qt.styles.icons import (
     fit_pixmap_in_box, get_archive_icon, get_arrow_right_icon, get_camera_icon, get_check_all_icon,
     get_clear_icon, get_color_circle_icon, get_files_icon, get_filmstrip_icon, get_folder_icon,
     get_gear_icon, get_grid_icon, get_grid_large_icon, get_grid_small_icon,
-    get_history_icon, get_invert_icon, get_list_icon, get_move_icon, get_no_star_icon,
+    get_history_icon, get_invert_icon, get_list_icon, get_move_icon, get_no_color_circle_icon, get_no_star_icon,
     get_quick_icon, get_refresh_icon, get_rename_icon, get_search_icon, get_sort_icon,
     get_star_icon, get_swap_icon, get_tag_icon, get_tree_icon, get_uncheck_all_icon, get_video_icon
 )
@@ -458,8 +458,10 @@ class TransferFilterProxyModel(QSortFilterProxyModel):
 
         if self._sel_ratings and it.rating not in self._sel_ratings:
             return False
-        if self._sel_colors and it.color_label not in self._sel_colors:
-            return False
+        if self._sel_colors:
+            match_none = ("NONE" in self._sel_colors and not it.color_label)
+            if not match_none and it.color_label not in self._sel_colors:
+                return False
         return True
 
     def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
@@ -818,7 +820,7 @@ class TransferPaneWidget(QWidget):
         self.color_buttons: Dict[str, QPushButton] = {}
         self._color_hex_map: Dict[str, str] = {k: hx for k, _, _, hx, _ in COLOR_CATEGORIES}
         self._color_hex_map.update({"Yellow": "#eab308", "Purple": "#a855f7"})
-        color_order = [(k, name, hx) for k, name, _, hx, _ in COLOR_CATEGORIES] + [
+        color_order = [("NONE", "Ohne Farblabel", "#94a3b8")] + [(k, name, hx) for k, name, _, hx, _ in COLOR_CATEGORIES] + [
             ("Yellow", "Gelb", "#eab308"),
             ("Purple", "Lila", "#a855f7"),
         ]
@@ -1559,8 +1561,12 @@ class TransferPaneWidget(QWidget):
             else:
                 btn.setIcon(get_star_icon(filled=checked, color="#fbbf24", size=14))
         for c_key, btn in self.color_buttons.items():
-            hx = self._color_hex_map.get(c_key, "#94a3b8")
-            btn.setIcon(get_color_circle_icon(hx, filled=btn.isChecked(), size=14))
+            if c_key == "NONE":
+                checked = btn.isChecked()
+                btn.setIcon(get_no_color_circle_icon(filled=checked, color="#cbd5e1" if checked else "#94a3b8", size=14))
+            else:
+                hx = self._color_hex_map.get(c_key, "#94a3b8")
+                btn.setIcon(get_color_circle_icon(hx, filled=btn.isChecked(), size=14))
 
     def _on_filter_toggle_changed(self, _checked: bool):
         self._sync_filter_toggle_icons()
