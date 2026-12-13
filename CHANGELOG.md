@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/) und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.43.2] - 2026-12-13
+
+### Optimiert
+- **NAS-/SMB-Geschwindigkeit – Paket B (`core/thumbnail.py`, `thumb_worker.py`, `transfer_tab.py`):**
+  - Persistenter lokaler SSD-Thumbnail-Cache (`%LOCALAPPDATA%\Vitrina\thumb_cache`, Schlüssel aus Pfad, Größe, `mtime_ns` und Zielauflösung): Bereits geladene NAS-Thumbnails werden bei erneutem Öffnen direkt lokal geladen.
+  - `ThumbnailTask` unterstützt `generation`-IDs und bricht veraltete Aufgaben nach einem Ordnerwechsel sofort ab, bevor Netzwerk-I/O entsteht.
+  - `TransferPaneWidget._request_visible_thumbnails()` priorisiert im Viewport sichtbare Kacheln zuerst.
+
 ## [0.43.1] - 2026-12-13
 
 ### Optimiert

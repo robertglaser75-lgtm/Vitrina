@@ -48,7 +48,7 @@ class TestVersion(unittest.TestCase):
     def test_version_format(self):
         parts = __version__.split(".")
         self.assertGreaterEqual(len(parts), 3)
-        self.assertEqual(__version__, "0.43.1")
+        self.assertEqual(__version__, "0.43.2")
 
 
 class TestDiskSpace(unittest.TestCase):
@@ -3049,6 +3049,50 @@ class TestWorkflowStatusTracking(unittest.TestCase):
         # 2. SHA-256 default chunk size is >= 1 MB for low SMB roundtrips
         sig = inspect.signature(compute_file_sha256)
         self.assertGreaterEqual(sig.parameters["chunk_size"].default, 1024 * 1024)
+
+    def test_thumbnail_disk_cache_and_stale_generation_cancel(self):
+        from unittest.mock import patch
+        from PIL import Image
+        from core.thumbnail import generate_thumbnail, get_thumbnail_cache_dir
+        from gui_qt.workers.thumb_worker import ThumbnailSignals, ThumbnailTask
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            img_path = Path(tmpdir) / "nas_photo.jpg"
+            Image.new("RGB", (320, 240), color=(40, 120, 200)).save(img_path, format="JPEG")
+
+            # First call populates local disk cache
+            thumb1 = generate_thumbnail(img_path, max_size=(160, 160))
+            self.assertIsNotNone(thumb1)
+            cache_dir = get_thumbnail_cache_dir()
+            self.assertTrue(cache_dir.exists())
+            self.assertGreaterEqual(len(list(cache_dir.glob("*.jpg"))), 1)
+
+            # Second call reads from disk cache (Image.open never called on source img_path)
+            orig_open = Image.open
+            opened_paths = []
+            def _tracking_open(p, *args, **kwargs):
+                opened_paths.append(Path(p))
+                return orig_open(p, *args, **kwargs)
+            with patch("core.thumbnail.Image.open", side_effect=_tracking_open):
+                thumb2 = generate_thumbnail(img_path, max_size=(160, 160))
+            self.assertIsNotNone(thumb2)
+            self.assertNotIn(img_path, opened_paths)
+
+            # Stale generation task exits before calling generate_thumbnail or emitting
+            signals = ThumbnailSignals()
+            emitted = []
+            signals.thumbnail_ready.connect(lambda k, q: emitted.append(k))
+            task = ThumbnailTask(
+                path=img_path,
+                signals=signals,
+                max_size=(160, 160),
+                generation=1,
+                generation_provider=lambda: 2,
+            )
+            with patch("gui_qt.workers.thumb_worker.generate_thumbnail") as mock_gen:
+                task.run()
+            mock_gen.assert_not_called()
+            self.assertEqual(emitted, [])
 
     def test_culling_tree_delete_empty_folders(self):
         from unittest.mock import patch

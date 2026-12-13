@@ -1,6 +1,8 @@
 """Thumbnail extraction and caching helper for images, videos, and RAW files."""
 
+import hashlib
 import io
+import os
 from pathlib import Path
 import struct
 from typing import List, Optional, Tuple
@@ -325,12 +327,53 @@ def extract_raw_embedded_jpeg(raw_path: Path) -> Optional[Image.Image]:
     return None
 
 
-def generate_thumbnail(path: Path, max_size: Tuple[int, int] = (320, 320)) -> Optional[Image.Image]:
-    """Generates a high-quality resized thumbnail for an image or RAW file."""
+def get_thumbnail_cache_dir() -> Path:
+    """Returns the local SSD directory used for persistent thumbnail caching."""
+    base = os.getenv("LOCALAPPDATA") or os.getenv("APPDATA") or os.getenv("XDG_CONFIG_HOME")
+    if base:
+        return Path(base) / "Vitrina" / "thumb_cache"
+    return Path.home() / ".cache" / "vitrina" / "thumb_cache"
+
+
+def _thumbnail_cache_path(path: Path, max_size: Tuple[int, int]) -> Optional[Path]:
+    try:
+        st = path.stat()
+        key_raw = f"{path}|{st.st_size}|{st.st_mtime_ns}|{max_size[0]}x{max_size[1]}"
+        digest = hashlib.sha256(key_raw.encode("utf-8", errors="ignore")).hexdigest()
+        return get_thumbnail_cache_dir() / f"{digest}.jpg"
+    except OSError:
+        return None
+
+
+def _save_thumbnail_to_cache(cache_path: Path, pil_img: Image.Image) -> None:
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        to_save = pil_img.convert("RGB") if pil_img.mode not in ("RGB", "L") else pil_img
+        tmp_path = cache_path.with_suffix(".jpg.tmp")
+        to_save.save(tmp_path, format="JPEG", quality=88)
+        os.replace(tmp_path, cache_path)
+    except Exception:
+        pass
+
+
+def generate_thumbnail(
+    path: Path,
+    max_size: Tuple[int, int] = (320, 320),
+    use_disk_cache: bool = True,
+) -> Optional[Image.Image]:
+    """Generates a high-quality resized thumbnail for an image or RAW file (with local SSD cache)."""
     ext = path.suffix.lower()
 
     if ext in VIDEO_EXTENSIONS:
         return None
+
+    cache_path = _thumbnail_cache_path(path, max_size) if use_disk_cache else None
+    if cache_path is not None and cache_path.is_file():
+        try:
+            with Image.open(cache_path) as cached_img:
+                return cached_img.copy()
+        except Exception:
+            pass
 
     pil_img: Optional[Image.Image] = None
 
@@ -347,13 +390,18 @@ def generate_thumbnail(path: Path, max_size: Tuple[int, int] = (320, 320)) -> Op
                         pass
                 pil_img = ImageOps.exif_transpose(img)
                 pil_img.thumbnail(max_size, Image.Resampling.BICUBIC)
-                return pil_img.copy()
+                result = pil_img.copy()
+                if cache_path is not None:
+                    _save_thumbnail_to_cache(cache_path, result)
+                return result
         except Exception:
             return None
 
     try:
         pil_img = ImageOps.exif_transpose(pil_img)
         pil_img.thumbnail(max_size, Image.Resampling.BICUBIC)
+        if cache_path is not None:
+            _save_thumbnail_to_cache(cache_path, pil_img)
         return pil_img
     except Exception:
         return None

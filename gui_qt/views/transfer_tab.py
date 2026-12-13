@@ -1742,14 +1742,29 @@ class TransferPaneWidget(QWidget):
         return QIcon(pix)
 
     def _request_visible_thumbnails(self):
-        """Asynchronously requests thumbnails for media items in filtered list."""
+        """Asynchronously requests thumbnails prioritizing viewport-visible items with generation cancellation."""
         _, thumb_dim = self._parse_view_mode_key(self.combo_view_mode.currentData())
         if thumb_dim <= 0:
             thumb_dim = 140
         decode_dim = self._get_thumbnail_decode_dim(thumb_dim)
+        cur_gen = self._refresh_gen
+        items = self.filtered_items
+        if not items:
+            return
+
+        # Prioritize items currently intersecting the grid viewport
+        vp_rect = self.list_grid.viewport().rect()
+        top_idx = self.list_grid.indexAt(QPoint(max(0, vp_rect.left() + 8), max(0, vp_rect.top() + 8)))
+        bot_idx = self.list_grid.indexAt(QPoint(max(0, vp_rect.right() - 8), max(0, vp_rect.bottom() - 8)))
+        if top_idx.isValid():
+            start_row = max(0, top_idx.row())
+            end_row = min(len(items), (bot_idx.row() + 1) if bot_idx.isValid() else len(items))
+            ordered = items[start_row:end_row] + items[:start_row] + items[end_row:]
+        else:
+            ordered = items
 
         thread_pool = QThreadPool.globalInstance()
-        for it in self.filtered_items:
+        for it in ordered:
             path_str = str(it.path)
             already_sharp = path_str in self._thumb_cache and self._thumb_cache_req_dim.get(path_str, 0) >= decode_dim
             if not already_sharp and path_str not in self._pending_thumb_paths:
@@ -1759,7 +1774,9 @@ class TransferPaneWidget(QWidget):
                     path=it.path,
                     key_path=path_str,
                     signals=self._thumb_signals,
-                    max_size=(decode_dim, decode_dim)
+                    max_size=(decode_dim, decode_dim),
+                    generation=cur_gen,
+                    generation_provider=lambda: self._refresh_gen,
                 )
                 thread_pool.start(task)
 
